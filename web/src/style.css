@@ -260,7 +260,7 @@ input[readonly], textarea[readonly] { background: var(--bg); }
 .crumbs .sep { width: 12px; height: 12px; margin: 0 2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; color: var(--line-strong); }
 .crumbs a { padding: 1px 4px; border-radius: 4px; text-decoration: none; }
 .crumbs a:hover { background: var(--hover); text-decoration: none; }
-.vsep { width: 1px; height: 16px; background: var(--line-strong); }
+.vsep { display: inline-block; flex: none; width: 1px; height: 1em; min-height: 12px; margin: 0 0.4em; vertical-align: -0.12em; background: var(--line-strong); }
 .inl { width: 12px; height: 12px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 button.icon .i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .id-badge { font-size: 13px; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 4px; }
@@ -990,3 +990,15 @@ h2 .renamable.secondary { color: var(--muted); }
 .update-pop .cmd { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
 .update-pop .cmd code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 12px; }
 .update-pop .cmd button { width: auto; flex: none; padding: 2px 8px; border: 1px solid var(--line-strong); background: var(--panel); }
+
+/* The card of a value structure: the fields and a help tip in one row; the type is a segmented switch */
+.structure-card .structure-head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px 12px; margin-bottom: 12px; }
+.structure-card .structure-head .field:first-child { flex: 1 1 220px; max-width: 360px; }
+.structure-card .structure-help { align-self: center; margin-bottom: 4px; }
+.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--hover); border: 1px solid var(--line); border-radius: 8px; }
+.seg-btn { border: 0; background: none; padding: 2px 12px; border-radius: 6px; color: var(--muted); }
+.seg-btn:hover:not(:disabled):not(.active) { background: none; color: var(--fg); }
+.seg-btn.active { background: var(--panel); color: var(--fg); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
+.seg-btn:disabled { cursor: default; }
+.structure-values th.ic { width: 34px; }
+.structure-values th.ic .i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }

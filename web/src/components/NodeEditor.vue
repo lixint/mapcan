@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { hex, rangeLabel } from "../bits";
 import Icon from "./Icon.vue";
+import SepText from "./SepText.vue";
 import { addBus, addDevice, addDeviceInFile, addFrame, addRevision, addSdo, addSignal, canRename, duplicateNode, receiveFrame, removeNode, removeSelected,
   renameNode, stopReceiving } from "../edit";
 import { applies, CANOPEN_DLC, describe, encodingChangeOps, fieldHelp, FORMS, isRequired, optionsOf, parseInteger, ParseError,
@@ -823,7 +824,7 @@ async function setSelector(e: Event) {
         <div v-if="kind !== 'document'" class="crumbs">
           <a @click="actions.select(['document'])">{{ txt(data?.document?.title, lang) || t("Document") }}</a>
           <template v-for="c in crumbs" :key="c.path.join('/')">
-            <Icon name="chevr" class="sep" /><a @click="actions.select(c.path)">{{ c.label }}</a>
+            <Icon name="chevr" class="sep" /><a @click="actions.select(c.path)"><SepText :text="c.label" /></a>
           </template>
         </div>
         <div class="ne-titlerow">
@@ -841,9 +842,9 @@ async function setSelector(e: Event) {
                   @dblclick="renaming = 'name'">{{ head.node?.name }}</span>
           </template>
           <template v-else>
-            {{ head.kind === "document" ? txt(head.node?.title, lang) : head.kind === "history" ? t("Revision history")
-              : head.kind === "revision" ? head.node?.version : head.kind === "objects" ? displayName(getAt(data, head.path.slice(0, -1)), lang)
-                : head.node?.name }}
+            <SepText :text="head.kind === 'document' ? txt(head.node?.title, lang) : head.kind === 'history' ? t('Revision history')
+              : head.kind === 'revision' ? head.node?.version : head.kind === 'objects' ? displayName(getAt(data, head.path.slice(0, -1)), lang)
+                : head.node?.name" />
           </template>
           <span v-if="head.kind === 'frame' && rframe" class="mono id-badge">{{ hex(rframe.can_id, rframe.extended ? 8 : 3) }}</span>
         </h2>
@@ -852,12 +853,12 @@ async function setSelector(e: Event) {
           <div class="cap">
             <a class="cap-seg" :title="t('Bus')" @click="actions.select(capsule.busPath)">
               <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h13M4 8V5.5M8 8V5.5M12 8V5.5M4 8v2.5M8 8v2.5M12 8v2.5" /></svg>
-              {{ capsule.bus }}<span v-if="capsule.speed" class="u">{{ capsule.speed }}</span>
+              <SepText :text="capsule.bus" /><span v-if="capsule.speed" class="u">{{ capsule.speed }}</span>
             </a>
             <a v-if="route?.sender" class="cap-seg tx" :class="{ plain: !route.sender.path }" :title="t('Sender')"
                @click="route.sender.path && actions.select(route.sender.path)">
               <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9M8 4.5 11.5 8 8 11.5M13.5 3v10" /></svg>
-              {{ route.sender.label }}
+              <SepText :text="route.sender.label" />
             </a>
             <span v-else class="cap-seg plain muted">{{ t("Sender") }}: {{ t("outside the map") }}</span>
             <button type="button" class="cap-seg rx" :title="t('Receivers')" aria-haspopup="menu" :aria-expanded="receiversMenu"
@@ -891,7 +892,7 @@ async function setSelector(e: Event) {
           <div class="cap">
             <a v-if="kind === 'device'" class="cap-seg" :title="t('Bus')" @click="actions.select(hubCapsule.busPath)">
               <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8h13M4 8V5.5M8 8V5.5M12 8V5.5M4 8v2.5M8 8v2.5M12 8v2.5" /></svg>
-              {{ hubCapsule.bus }}<span v-if="hubCapsule.speed" class="u">{{ hubCapsule.speed }}</span>
+              <SepText :text="hubCapsule.bus" /><span v-if="hubCapsule.speed" class="u">{{ hubCapsule.speed }}</span>
             </a>
             <template v-if="kind === 'device'">
               <span class="cap-seg tx plain">
@@ -962,8 +963,8 @@ async function setSelector(e: Event) {
     </div>
     <p v-if="route && !workspace && kind === 'frame'" class="frame-route">
       <span class="muted">{{ t("Sender") }}:</span>
-      <a v-if="route.sender?.path" @click="actions.select(route.sender.path)">{{ route.sender.label }}</a>
-      <span v-else-if="route.sender">{{ route.sender.label }}</span>
+      <a v-if="route.sender?.path" @click="actions.select(route.sender.path)"><SepText :text="route.sender.label" /></a>
+      <span v-else-if="route.sender"><SepText :text="route.sender.label" /></span>
       <span v-else class="muted">{{ t("outside the map") }}</span>
       <span class="muted"><Icon name="arrow" class="inl" /> {{ t("Receivers") }}:</span>
       <template v-for="(r, i) in route.receivers" :key="r.name">
@@ -1041,7 +1042,7 @@ async function setSelector(e: Event) {
           <tr v-for="(r, i) in frameSignals" :key="r.s.name" class="clickable" :class="{ sel: !r.s.synthetic && startsWith(path, r.s.path) }"
               @click="r.s.synthetic ? (synthName = r.s.name) : actions.select(r.s.path)">
             <td><span class="swatch" :style="{ background: store.state.palette[i % store.state.palette.length] }" /></td>
-            <td>{{ r.label }}<span v-if="r.label !== r.s.name" class="ident">{{ r.s.name }}</span><span
+            <td><SepText :text="r.label" /><span v-if="r.label !== r.s.name" class="ident">{{ r.s.name }}</span><span
               v-if="r.s.synthetic" class="muted"> (SDO)</span></td>
             <td v-if="canopen" class="mono">{{ r.od }}</td>
             <td class="mono">{{ r.bits }}</td>
@@ -1104,7 +1105,7 @@ async function setSelector(e: Event) {
               {{ t("Transmits") }} <span class="muted">{{ exchangeTx.length }}</span></span></td></tr>
           <tr v-if="!exchangeTx.length" class="none"><td :colspan="canopen ? 7 : 6" class="muted">{{ t("No frames.") }}</td></tr>
           <tr v-for="f in exchangeTx" :key="'t' + f.name" class="clickable" @click="actions.select(f.path)">
-            <td class="mono">{{ f.id }}</td><td>{{ f.label }}<span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
+            <td class="mono">{{ f.id }}</td><td><SepText :text="f.label" /><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
             <td v-if="canopen">{{ f.type }}</td>
             <td><template v-if="f.peers.length"><span class="muted">{{ t("to") }}</span> {{ f.peers.join(", ") }}</template><span v-else class="muted">—</span></td>
             <td>{{ f.n }}</td><td>{{ f.desc }}</td>
@@ -1116,7 +1117,7 @@ async function setSelector(e: Event) {
               {{ t("Receives") }} <span class="muted">{{ exchangeRx.length }}</span></span></td></tr>
           <tr v-if="!exchangeRx.length" class="none"><td :colspan="canopen ? 7 : 6" class="muted">{{ t("The device is not a receiver of any frame.") }}</td></tr>
           <tr v-for="f in exchangeRx" :key="'r' + f.name" class="clickable" @click="actions.select(f.path)">
-            <td class="mono">{{ f.id }}</td><td>{{ f.label }}<span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
+            <td class="mono">{{ f.id }}</td><td><SepText :text="f.label" /><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
             <td v-if="canopen">{{ f.type }}</td>
             <td><span class="muted">{{ t("from") }}</span> {{ f.peer }}</td>
             <td>{{ resolvedFrames.get(pathKey(f.path))?.signals.length ?? 0 }}</td><td>{{ f.desc }}</td>
@@ -1145,7 +1146,7 @@ async function setSelector(e: Event) {
         <thead><tr><th>{{ t("Device") }}</th><th>{{ t("Address") }}</th><th>{{ t("Transmits") }}</th><th>{{ t("Receives") }}</th></tr></thead>
         <tbody>
           <tr v-for="(d, i) in devices" :key="i" class="clickable" @click="actions.select([...path, 'devices', i])">
-            <td>{{ displayName(d, lang) }}<span v-if="d.name" class="ident">{{ d.name }}</span></td>
+            <td><SepText :text="displayName(d, lang)" /><span v-if="d.name" class="ident">{{ d.name }}</span></td>
             <td class="mono">{{ d.node_id != null ? hex(d.node_id, 2) : d.address != null ? hex(d.address, 2) : "—" }}</td>
             <td><span class="dir tx"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9M8 4.5 11.5 8 8 11.5M13.5 3v10" /></svg></span> {{ deviceStats[i]?.sends ?? 0 }}</td>
             <td><span class="dir rx"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M5 8h8.5M10 4.5 13.5 8 10 11.5" /></svg></span> {{ deviceStats[i]?.receives ?? 0 }}</td>
@@ -1166,7 +1167,7 @@ async function setSelector(e: Event) {
           <th>{{ canopen ? t("Objects") : t("Signals") }}</th><th>{{ t("Description") }}</th><th v-if="!readonly"></th></tr></thead>
         <tbody>
           <tr v-for="f in busFrames" :key="f.id + f.name" class="clickable" @click="actions.select(f.path)">
-            <td class="mono">{{ f.id }}</td><td>{{ f.label }}<span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
+            <td class="mono">{{ f.id }}</td><td><SepText :text="f.label" /><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
             <td v-if="canopen">{{ f.type }}</td><td>{{ f.sender }}</td>
             <td>{{ f.n }}</td><td>{{ f.desc }}</td>
             <td v-if="!readonly" class="act"><button v-if="f.own && !isSdo(f.type)" class="icon danger" :title="t('Delete')" :aria-label="t('Delete')"
@@ -1187,7 +1188,7 @@ async function setSelector(e: Event) {
         <thead><tr><th>{{ t("Bus") }}</th><th>{{ t("Protocol") }}</th><th>{{ t("Devices") }}</th><th>{{ t("Frames") }}</th></tr></thead>
         <tbody>
           <tr v-for="b in buses" :key="b.name" class="clickable" @click="actions.select(b.path)">
-            <td>{{ b.label }}<span v-if="b.label !== b.name" class="ident">{{ b.name }}</span></td><td>{{ b.protocol }}</td>
+            <td><SepText :text="b.label" /><span v-if="b.label !== b.name" class="ident">{{ b.name }}</span></td><td>{{ b.protocol }}</td>
             <td>{{ b.devices }}</td><td>{{ b.frames }}</td>
           </tr>
         </tbody>

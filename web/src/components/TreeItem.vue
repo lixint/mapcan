@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SepText from "./SepText.vue";
 import { computed, ref, watch } from "vue";
 import { canRename } from "../edit";
 import { getAt, isLink, pathKey, samePath, startsWith, txt, worst, type TreeNode } from "../model";
@@ -177,7 +178,7 @@ function click(e: MouseEvent) {
         <span class="tline">
           <span v-if="node.kind === 'device' && nodeData?.short" class="tlabel"
                 @dblclick.stop="startRename('title')">{{ title || nodeData.name }}</span>
-          <span v-else class="tlabel" @dblclick.stop="startRename(titled ? 'title' : 'name')">{{ node.label }}</span>
+          <span v-else class="tlabel" @dblclick.stop="startRename(titled ? 'title' : 'name')"><SepText :text="node.label" /></span>
           <svg v-if="link" class="link-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12V8a2 2 0 0 1 2-2h7M9.5 3.5L12 6l-2.5 2.5" /></svg>
         </span>
         <span v-if="two" class="tline2">

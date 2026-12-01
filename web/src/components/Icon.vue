@@ -10,6 +10,7 @@ const PATHS: Record<string, string> = {
   export: "M8 10V2.5M5 5.2L8 2.5l3 2.7M3 9v3.5a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V9",
   save: "M3 2.5h8l2 2v9a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5zM5.5 2.5v3.5h4V2.5M5.5 13.5V9.5h5v4",
   plus: "M8 3v10M3 8h10",
+  lock: "M4.5 7.5h7V13h-7zM6 7.5V5.5a2 2 0 0 1 4 0v2",
   folder: "M2 12.5V4a1 1 0 0 1 1-1h3l1.5 1.8H13a1 1 0 0 1 1 1v6.7a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z",
   close: "M4 4l8 8M12 4l-8 8",
   chevr: "M6 4l4 4-4 4",
