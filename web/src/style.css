@@ -967,8 +967,6 @@ h2 .renamable.secondary { color: var(--muted); }
 .update-pop .up-body { padding: 12px 14px; }
 .update-pop h4 { margin: 0 0 2px; font-size: 13px; }
 .update-pop .up-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--muted); }
-.update-pop ul { margin: 8px 0 0; padding-left: 16px; }
-.update-pop li + li { margin-top: 2px; }
 .update-pop p { margin: 6px 0 0; }
 .update-pop .up-row { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .update-pop .up-row .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }

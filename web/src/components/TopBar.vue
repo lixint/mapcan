@@ -405,7 +405,6 @@ onBeforeUnmount(() => {
               <span v-if="updPhase === 'offer' && upd.size">{{ t("{size} MB", { size: updMb(upd.size) }) }}</span>
               <span v-if="updPhase === 'command'">{{ t("installed with pipx or pip") }}</span>
             </div>
-            <ul v-if="upd.notes.length"><li v-for="(n, i) in upd.notes" :key="i">{{ n }}</li></ul>
             <template v-if="updPhase === 'command'">
               <p>{{ t("Update with this command in a terminal, then restart the editor.") }}</p>
               <div class="cmd"><code>{{ upd.command }}</code><button @click="copyCommand">{{ copied ? t("Copied") : t("Copy") }}</button></div>
