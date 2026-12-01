@@ -22,6 +22,8 @@ const props = defineProps<{
   objects?: boolean;
   /** Name of the signal mapcan lays out itself (of an SDO frame) that is selected: it is shown, not edited. */
   synthetic?: string | null;
+  /** "grid": a row per byte, edited by dragging; "ribbon": strips of 64 bits, to see how signals cross bytes. */
+  view?: "grid" | "ribbon";
 }>();
 const emit = defineEmits<{
   select: [path: Path];
@@ -44,6 +46,9 @@ type Drag =
 
 const drag = ref<Drag | null>(null);
 const hover = ref<number | null>(null);
+/** The signal under the cursor in the ribbon (the grid has the hovered bit). */
+const hoverSig = ref<ResolvedSignal | null>(null);
+const ribbonView = computed(() => props.view === "ribbon");
 
 const nbits = computed(() => props.frame.length * 8);
 
@@ -273,15 +278,70 @@ function cellClass(c: Cell) {
     preview: !!p && p.bits.has(c.bit),
     "preview-bad": !!p && p.bits.has(c.bit) && (p.bad ?? (c.owners.length > 0 || c.bit >= nbits.value)),
     synthetic: c.owners.length > 0 && c.owners.every((s) => s.synthetic),
+    ...runEdges(c),
     ...pillEdges(c),
   };
+}
+
+const ownerKey = (c: Cell | undefined) => (c ? c.owners.map((s) => s.name).join("|") : "");
+
+/** Ends of a signal's block in its row: left in the grid is the higher bit of the same byte. */
+function runEdges(c: Cell) {
+  if (!c.owners.length) return {};
+  const left = c.bit % 8 === 7 ? undefined : cells.value[c.bit + 1];
+  const right = c.bit % 8 === 0 ? undefined : cells.value[c.bit - 1];
+  return { "run-l": ownerKey(left) !== ownerKey(c), "run-r": ownerKey(right) !== ownerKey(c) };
 }
 
 /** A plain signal fills the cell; a bit field gets bars of its flags (::before) in the signal's color. */
 function cellStyle(c: Cell) {
   if (!c.owners.length) return {};
   const sig = colorOf(c.owners[0]);
-  return c.inField ? { "--sig": sig } : { "--sig": sig, background: sig };
+  return c.inField ? { "--sig": sig } : { "--sig": sig, backgroundColor: sig };
+}
+
+// ------------------------------------------------------------------ ribbon
+
+interface Run { start: number; len: number; sig: ResolvedSignal; lane: number }
+interface Strip { cols: number; first: number; runs: Run[]; lanes: number }
+
+/** One strip per 8 bytes: the runs of consecutive bits of each signal; overlapping runs (a selector) go to lanes. */
+const strips = computed<Strip[]>(() => {
+  const out: Strip[] = [];
+  for (let first = 0; first < nbits.value; first += 64) {
+    const last = Math.min(first + 64, nbits.value) - 1;
+    const runs: Run[] = [];
+    for (const s of props.frame.signals) {
+      if (!visible(s)) continue;
+      const bits = s.occupied.filter((b) => b >= first && b <= last).sort((a, b) => a - b);
+      for (let i = 0; i < bits.length;) {
+        let j = i;
+        while (j + 1 < bits.length && bits[j + 1] === bits[j] + 1) j++;
+        runs.push({ start: bits[i] - first, len: j - i + 1, sig: s, lane: 0 });
+        i = j + 1;
+      }
+    }
+    runs.sort((a, b) => a.start - b.start);
+    const laneEnd: number[] = [];
+    for (const r of runs) {
+      let lane = laneEnd.findIndex((e) => e <= r.start);
+      if (lane < 0) { lane = laneEnd.length; laneEnd.push(0); }
+      r.lane = lane;
+      laneEnd[lane] = r.start + r.len;
+    }
+    out.push({ cols: last - first + 1, first, runs, lanes: Math.max(1, laneEnd.length) });
+  }
+  return out;
+});
+
+function pickSignal(s: ResolvedSignal) {
+  if (s.synthetic) {
+    emit("synthetic", s.name);
+    if (!samePath(props.selected, props.frame.path)) emit("select", props.frame.path);
+    return;
+  }
+  if (props.synthetic) emit("synthetic", null);
+  emit("select", s.path);
 }
 
 /** Length handles in the cell; a one-bit signal has both in one cell. */
@@ -414,7 +474,7 @@ const status = computed(() => {
     const verb = d.mode === "create" ? (props.objects ? t("New object") : t("New signal")) : d.mode === "move" ? t("Move") : t("Length");
     return t("{verb}: bits {bits} ({n} bits)", { verb, bits: rangeLabel(p.start, p.start + p.length - 1), n: p.length });
   }
-  if (hover.value !== null) {
+  if (!ribbonView.value && hover.value !== null) {
     const b = hover.value;
     const c = cells.value[b];
     const who = c?.owners.map((s) => s.name).join(", ");
@@ -424,20 +484,59 @@ const status = computed(() => {
   if (!props.readonly && selectedSignal.value?.flags.length) {
     return t("Click a flag to select it, drag the selected flag to move it, its edge to resize. Alt+drag moves the whole field.");
   }
+  if (ribbonView.value) return props.readonly ? t("View only") : t("Click a signal to select it. Switch to Grid to move or resize.");
   return props.readonly
     ? t("View only")
     : props.objects
       ? t("Drag across two or more free bits to add an object (double-click: one bit). Drag an object to move it, its edge to resize.")
       : t("Drag across two or more free bits to add a signal (double-click: one bit). Drag a signal to move it, its edge to resize.");
 });
+
+/** The strip under the grid: the signal under the cursor, else the selected one; null during a drag or with none. */
+const info = computed(() => {
+  if (drag.value) return null;
+  const c = !ribbonView.value && hover.value !== null ? cells.value[hover.value] : null;
+  const s = (c ? c.owners[0] : hoverSig.value) ?? selectedSignal.value;
+  if (!s) return null;
+  const flag = c?.owners[0] === s ? c.flag : null;
+  return {
+    name: s.name,
+    color: colorOf(s),
+    kind: flag ? t("Flag {name}", { name: flag }) : s.flags.length || s.encoding === "bitfield" ? t("Bit field") : props.objects ? t("Object") : t("Signal"),
+    bits: rangeLabel(Math.min(...s.occupied), Math.max(...s.occupied)),
+    length: t("{n} bits", { n: s.bit_length }),
+    order: s.byte_order === "big_endian" ? t("big-endian") : t("little-endian"),
+    encoding: s.encoding === "number" ? `${s.encoding}, ${s.signed ? t("signed") : t("unsigned")}` : s.encoding,
+  };
+});
 </script>
 
 <template>
   <div class="bitgrid-wrap">
-    <div class="bitgrid" :class="{ 'has-selection': selectedBits.size > 0 }"
-         :style="{ gridTemplateRows: `26px repeat(${frame.length}, 34px)` }" @mouseleave="hover = null">
+    <div v-if="ribbonView" class="ribbon" :class="{ 'has-selection': selectedBits.size > 0 }" @mouseleave="hoverSig = null">
+      <div v-for="strip in strips" :key="strip.first" class="rb" :style="{
+             gridTemplateColumns: `repeat(${strip.cols}, minmax(0, 1fr))`,
+             gridTemplateRows: `18px repeat(${strip.lanes}, ${strip.lanes > 1 ? 26 : 50}px) 24px` }">
+        <div v-for="b in strip.cols" :key="'n' + b" class="rb-n" :class="{ b0: (b - 1) % 8 === 0 }"
+             :style="{ gridColumn: b, gridRow: 1 }">{{ (b - 1) % 8 === 0 || (b - 1) % 8 === 7 ? strip.first + b - 1 : "" }}</div>
+        <div v-for="y in strip.cols / 8" :key="'y' + y" class="rb-byte" :class="{ odd: y % 2 === 1 }"
+             :style="{ gridColumn: `${(y - 1) * 8 + 1} / span 8`, gridRow: `2 / span ${strip.lanes}` }" />
+        <div v-for="(r, i) in strip.runs" :key="'r' + i" class="rb-sig" :class="{ sel: selectedSignal === r.sig }"
+             :title="`${r.sig.name}: ${t('bits {range}', { range: rangeLabel(r.sig.start_bit, r.sig.start_bit + r.sig.bit_length - 1) })}`"
+             :style="{ gridRow: r.lane + 2, gridColumn: `${r.start + 1} / span ${r.len}`, background: colorOf(r.sig) }"
+             @click="pickSignal(r.sig)" @mouseenter="hoverSig = r.sig">
+          <span v-if="r.len >= 6">{{ r.sig.name }}</span>
+          <small v-if="r.len >= 10 && strip.lanes === 1">{{ rangeLabel(r.start + strip.first, r.start + strip.first + r.len - 1) }}</small>
+        </div>
+        <div v-for="y in strip.cols / 8" :key="'l' + y" class="rb-bl"
+             :style="{ gridColumn: `${(y - 1) * 8 + 1} / span 8`, gridRow: strip.lanes + 2 }">{{ strip.first / 8 + y - 1 }}</div>
+      </div>
+    </div>
+    <div v-else class="bitgrid" :class="{ 'has-selection': selectedBits.size > 0 }"
+         :style="{ gridTemplateRows: `26px repeat(${frame.length}, 38px)` }" @mouseleave="hover = null">
       <div class="bg-head corner">{{ t("Byte") }}</div>
-      <div v-for="b in 8" :key="'h' + b" class="bg-head" :style="{ gridColumn: b + 1, gridRow: 1 }">{{ 8 - b }}</div>
+      <div v-for="b in 8" :key="'h' + b" class="bg-head" :class="{ edge: b === 1 || b === 8 }"
+           :style="{ gridColumn: b + 1, gridRow: 1 }">{{ 8 - b }}</div>
 
       <template v-for="row in frame.length" :key="'r' + row">
         <div class="bg-byte" :style="{ gridRow: row + 1 }">{{ row - 1 }}</div>
@@ -464,7 +563,17 @@ const status = computed(() => {
         </svg>
       </div>
     </div>
-    <div class="bitgrid-status muted">{{ status }}</div>
+    <div v-if="info" class="bitgrid-info">
+      <i class="sw" :style="{ background: info.color }" />
+      <div class="who"><b>{{ info.name }}</b><span class="muted">{{ info.kind }}</span></div>
+      <dl>
+        <div><dt>{{ t("Bits") }}</dt><dd class="mono">{{ info.bits }}</dd></div>
+        <div><dt>{{ t("Length") }}</dt><dd class="mono">{{ info.length }}</dd></div>
+        <div><dt>{{ t("Order") }}</dt><dd class="mono">{{ info.order }}</dd></div>
+        <div><dt>{{ t("Encoding") }}</dt><dd class="mono">{{ info.encoding }}</dd></div>
+      </dl>
+    </div>
+    <div v-else class="bitgrid-info hint">{{ status }}</div>
     <!-- Under the grid: the grid starts right under the heading's Bits tab -->
     <div v-if="muxOptions.length" class="mux-bar">
       <span class="muted">{{ t("Selector") }} <b>{{ selector?.name }}</b>:</span>

@@ -273,6 +273,20 @@ const isSdoFrame = computed(() => canopen.value && ["sdo_rx", "sdo_tx"].includes
 // A signal of an SDO frame that mapcan lays out itself, selected in the layout or the list: shown, not edited. The
 // values of the object (bytes 1..3) are the objects of the device's dictionary, each a link to its object.
 const synthName = ref<string | null>(null);
+
+// The bit map is a grid (edited by dragging) or a ribbon (how signals cross bytes); the choice is remembered
+const LAYOUT_VIEW_KEY = "mapcan-layout-view";
+const layoutView = ref<"grid" | "ribbon">((() => {
+  try { return localStorage.getItem(LAYOUT_VIEW_KEY) === "ribbon" ? "ribbon" : "grid"; } catch { return "grid"; }
+})());
+function setLayoutView(v: "grid" | "ribbon") {
+  layoutView.value = v;
+  try { localStorage.setItem(LAYOUT_VIEW_KEY, v); } catch { /* storage may be blocked: the choice just is not kept */ }
+}
+const freeBits = computed(() => {
+  const f = rframe.value;
+  return f ? f.length * 8 - new Set(f.signals.flatMap((s) => s.occupied)).size : 0;
+});
 watch(() => pathKey(path.value), () => { synthName.value = null; });
 const synthSignal = computed(() =>
   (kind.value === "frame" && synthName.value ? rframe.value?.signals.find((s) => s.synthetic && s.name === synthName.value) ?? null : null));
@@ -721,11 +735,23 @@ async function setSelector(e: Event) {
 
     <!-- Bit map for a frame, a signal, a flag -->
     <section v-if="rframe && rframe.length > 0 && ['frame', 'signal', 'flag', 'sdo'].includes(kind)" class="card">
-      <!-- The "Bits" tab at the right end of the heading, over the row of bit numbers like the tab of a folder -->
-      <h3 class="layout-head">{{ t("Frame layout") }} <span class="muted">{{ frameData?.name }} · {{ t("{n} bytes", { n: rframe.length }) }}</span>
-        <span class="bitgrid-tab">{{ t("Bits") }}</span></h3>
+      <h3 class="layout-head">{{ t("Frame layout") }} <span class="chip">{{ frameData?.name }}</span>
+        <span class="muted">{{ t("{n} bytes", { n: rframe.length }) }}</span>
+        <span v-if="!isSdoFrame" class="layout-meta">
+          <span class="free">
+            <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M8 7.2V11M8 5v.01" /></svg>
+            {{ t("{n} bits free", { n: freeBits }) }}
+          </span>
+          <span class="view-switch" role="group" :aria-label="t('View')">
+            <button type="button" :class="{ on: layoutView === 'grid' }" :aria-pressed="layoutView === 'grid'"
+                    @click="setLayoutView('grid')">{{ t("Grid") }}</button>
+            <button type="button" :class="{ on: layoutView === 'ribbon' }" :aria-pressed="layoutView === 'ribbon'"
+                    @click="setLayoutView('ribbon')">{{ t("Ribbon") }}</button>
+          </span>
+        </span>
+      </h3>
       <SdoFrame v-if="isSdoFrame" :direction="frameData.canopen" :frame="rframe" :palette="store.state.palette" />
-      <BitGrid v-else :frame="rframe" :selected="path" :palette="store.state.palette" :readonly="readonly" :objects="canopen"
+      <BitGrid v-else :frame="rframe" :view="layoutView" :selected="path" :palette="store.state.palette" :readonly="readonly" :objects="canopen"
                v-model:mux-value="muxValue" :synthetic="synthName" @synthetic="synthName = $event"
                @select="selectLayoutNode" @create="onCreate" @layout="onLayout" @flag="onFlag" />
     </section>

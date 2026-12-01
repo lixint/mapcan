@@ -446,5 +446,16 @@
   "The SDO command specifies the operation and the size of the data.": "Команда SDO задаёт операцию и размер данных.",
   "The 16-bit index identifies an object in the dictionary. The low byte is transmitted first.": "16-битный индекс определяет объект в словаре. Младший байт передаётся первым.",
   "The 8-bit subindex identifies an entry of an object. For a variable it is zero.": "8-битный подиндекс определяет запись внутри объекта. Для переменной он равен нулю.",
-  "The four-byte data area carries the value or an abort code, depending on the command. The command determines how many bytes contain data.": "Четырёхбайтовая область данных содержит значение или код ошибки в зависимости от команды. Команда определяет, сколько байтов занято данными."
+  "The four-byte data area carries the value or an abort code, depending on the command. The command determines how many bytes contain data.": "Четырёхбайтовая область данных содержит значение или код ошибки в зависимости от команды. Команда определяет, сколько байтов занято данными.",
+  "{n} bits free": "свободно бит: {n}",
+  "View": "Вид",
+  "Grid": "Сетка",
+  "Ribbon": "Лента",
+  "Order": "Порядок",
+  "little-endian": "little-endian",
+  "big-endian": "big-endian",
+  "signed": "со знаком",
+  "Bit field": "Битовое поле",
+  "Flag {name}": "Флаг {name}",
+  "Click a signal to select it. Switch to Grid to move or resize.": "Нажмите на сигнал, чтобы выбрать его. Чтобы сдвинуть или изменить длину, переключитесь на «Сетку»."
 }

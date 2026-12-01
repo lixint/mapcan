@@ -113,11 +113,12 @@ test.describe("a map opened by mapcan serve", () => {
     await cell(60).dblclick();
     await expect.poll(async () => signals(await yamlText())).toBe(before + 2);
 
-    // The selected signal keeps its color without a contour, the others are dimmed, no visible handles
+    // The selected signal keeps its color and gets a ring (its ::after), the others are dimmed, no visible handles
     await select(page, "pressure");
     await expect(cell(16)).toHaveClass(/\bselected\b/);
     expect(await cell(16).evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
-    expect(await cell(16).evaluate((e) => getComputedStyle(e, "::after").content)).toBe("none");
+    expect(await cell(16).evaluate((e) => getComputedStyle(e, "::after").content)).toBe('""');
+    expect(await cell(32).evaluate((e) => getComputedStyle(e, "::after").content)).toBe("none");
     await expect(cell(32)).not.toHaveClass(/\bselected\b/);
     expect(await cell(32).evaluate((e) => getComputedStyle(e).opacity)).toBe("0.55");
     expect(await cell(16).locator(".grip").evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");

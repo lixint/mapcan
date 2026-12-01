@@ -400,88 +400,125 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .subtable tr.warning td:first-child { box-shadow: inset 3px 0 var(--warning); }
 
 /* ------------------------------------------------------------------ bit grid */
-.bitgrid-wrap { display: flex; flex-direction: column; gap: 6px; }
+.bitgrid-wrap { display: flex; flex-direction: column; gap: 10px; }
 .mux-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .mux-bar button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .bitgrid {
-  display: grid; grid-template-columns: 52px repeat(8, minmax(58px, 1fr)); gap: 0; position: relative;
-  user-select: none; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden;
+  display: grid; grid-template-columns: 52px repeat(8, minmax(58px, 1fr)); gap: 0; position: relative; user-select: none;
 }
-/* Byte numbers: the whole left column in the accent colour, "Byte" at its top */
+/* Byte and bit numbers: a thin ruler, only the signals carry colour */
 .bg-byte, .bg-head.corner {
-  grid-column: 1; display: flex; align-items: center; justify-content: center; font-weight: 600;
-  background: var(--accent); color: var(--accent-fg);
+  grid-column: 1; display: flex; align-items: center; color: var(--muted); font-family: var(--mono); font-size: 12px;
 }
-.bg-byte { border-top: 1px solid color-mix(in srgb, var(--accent-fg) 25%, transparent); }
-/* Bit numbers: a light row under the "Bits" tab */
+.bg-byte { padding-left: 6px; }
 .bg-head {
-  grid-row: 1; text-align: center; font-weight: 600; line-height: 26px;
-  background: var(--accent-soft); color: var(--accent);
+  grid-row: 1; text-align: center; font-size: 11.5px; line-height: 26px; color: var(--muted); font-variant-numeric: tabular-nums;
 }
-.bg-head.corner { font-size: 11px; line-height: 1; }
-/* The heading of the layout ends in the "Bits" tab, joined to the row of bit numbers like the tab of a folder */
-.card > h3.layout-head { align-items: center; margin-bottom: 0; }
-.card > h3.layout-head + .bitgrid-wrap > .bitgrid { border-top-right-radius: 0; }
-.bitgrid-tab {
-  margin-left: auto; margin-bottom: -1px; position: relative; z-index: 1;
-  align-self: flex-end; padding: 6px 16px 5px; font-size: 11px; font-weight: 600; color: var(--accent);
-  background: var(--accent-soft); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 6px 6px 0 0;
-}
+.bg-head.edge { color: var(--fg); font-weight: 600; }
+.bg-head.corner { font-family: inherit; font-size: 11.5px; padding-left: 6px; }
+/* Cells are blocks of colour with a 2px gap; a signal's run in a row is one block with rounded ends */
 .bg-cell {
-  position: relative; border-top: 1px solid rgba(0, 0, 0, 0.08); border-left: 1px solid rgba(0, 0, 0, 0.08);
+  position: relative; padding: 2px; background-clip: content-box; border-radius: 6px;
   cursor: crosshair; transition: filter 0.08s;
 }
-.bg-cell.empty { background: var(--grid-empty); }
-.bg-cell:not(.empty) { cursor: grab; }
+.bg-cell.empty { background-color: var(--grid-empty); }
+.bg-cell:not(.empty) { cursor: grab; border-radius: 0; padding-left: 0; padding-right: 0; }
+.bg-cell.run-l { padding-left: 2px; border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+.bg-cell.run-r { padding-right: 2px; border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
 .bg-cell:hover { filter: brightness(0.94); }
-/* The selected signal keeps its color, the other signals are dimmed */
+/* The selected signal keeps its colour and gets a ring; the other signals are dimmed */
 .bitgrid.has-selection .bg-cell:not(.empty):not(.selected),
 .bitgrid.has-selection .bg-label:not(.mine),
 .bitgrid.has-selection .bg-field-label:not(.mine) { opacity: 0.55; }
-.bg-cell.flag-selected { box-shadow: inset 0 0 0 2px var(--accent); }
+.bg-cell.selected::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2; border: 0 solid var(--accent);
+  border-top-width: 2px; border-bottom-width: 2px;
+}
+.bg-cell.selected.run-l::after { border-left-width: 2px; border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+.bg-cell.selected.run-r::after { border-right-width: 2px; border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
+.bg-cell.flag-selected { box-shadow: inset 0 0 0 2px var(--accent); cursor: grab; }
 .bg-cell.synthetic { cursor: pointer; }
 .bg-cell.conflict { background-image: repeating-linear-gradient(45deg, rgba(198, 40, 40, 0.35) 0 6px, transparent 6px 12px); }
 .bg-cell.preview { box-shadow: inset 0 0 0 2px var(--accent); background-color: var(--accent-soft); }
 .bg-cell.preview-bad { box-shadow: inset 0 0 0 2px var(--error); }
-/* Bit field: the field itself is a pale fill of the signal's color (the container), the flags dense bars inside with gaps,
-   the field's name small in the top left corner */
-.bg-cell.field-bit { background: color-mix(in srgb, var(--sig) 45%, #fff); }
+/* Bit field: the field itself is a pale block of the signal's colour (the container), the flags dense bars inside
+   with gaps, the field's name small in the top left corner */
+.bg-cell.field-bit { background-color: color-mix(in srgb, var(--sig) 38%, var(--panel)); }
 .bg-cell.field-bit:not(.no-flag)::before {
-  content: ""; position: absolute; top: 11px; bottom: 3px; left: 0; right: 0; pointer-events: none;
+  content: ""; position: absolute; top: 12px; bottom: 5px; left: 0; right: 0; pointer-events: none;
   box-sizing: border-box; background: var(--sig);
   /* The outline only along the bar's edges: there is none at the inner joints of the cells of one flag */
   border: 1px solid color-mix(in srgb, var(--sig) 70%, #000); border-left-width: 0; border-right-width: 0;
 }
-.bg-cell.field-bit.pill-l::before { left: 3px; border-left-width: 1px; border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
-.bg-cell.field-bit.pill-r::before { right: 3px; border-right-width: 1px; border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
+.bg-cell.field-bit.pill-l::before { left: 5px; border-left-width: 1px; border-top-left-radius: 4px; border-bottom-left-radius: 4px; }
+.bg-cell.field-bit.pill-r::before { right: 5px; border-right-width: 1px; border-top-right-radius: 4px; border-bottom-right-radius: 4px; }
 /* Inside a bar the grid line is not visible: the bar covers the left border of the cell */
 .bg-cell.field-bit:not(.pill-l)::before { left: -1px; }
+.bg-cell.field-bit:not(.pill-r)::before { right: -1px; }
 .bg-cell.field-bit.flag-selected { box-shadow: none; }
 .bg-cell.field-bit.flag-selected::before { border-color: var(--accent); border-top-width: 2px; border-bottom-width: 2px; }
 .bg-cell.field-bit.flag-selected.pill-l::before { border-left-width: 2px; }
 .bg-cell.field-bit.flag-selected.pill-r::before { border-right-width: 2px; }
 .bg-field-label {
-  position: relative; z-index: 1; pointer-events: none; display: flex; align-items: flex-start; padding: 0 10px;
-  font-size: 9.5px; line-height: 11px; font-weight: 600; color: rgba(29, 35, 41, 0.6); overflow: hidden; border-top: 1px solid var(--line);
+  position: relative; z-index: 1; pointer-events: none; display: flex; align-items: flex-start; padding: 3px 12px 0;
+  font-size: 10.5px; line-height: 12px; color: rgba(29, 35, 41, 0.65); overflow: hidden;
 }
 .bg-field-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bg-label.on-pill { padding-top: 11px; padding-bottom: 3px; border-top: 0; }
+.bg-label.on-pill { padding-top: 13px; padding-bottom: 5px; }
 /* Length handles: the edge of the end bit, without a visible bar; the cursor shows them */
-/* The selected flag of a bit field is moved by dragging (#150) */
-.bg-cell.flag-selected { cursor: grab; }
 .grip { position: absolute; top: 0; bottom: 0; width: 8px; background: transparent; cursor: ew-resize; z-index: 3; }
 .grip.lo { right: 0; }
 .grip.hi { left: 0; }
 .bg-label {
-  position: relative; z-index: 1; pointer-events: none; display: flex; align-items: center; justify-content: center; padding: 0 4px;
-  font-size: 11px; color: #1d2329; overflow: hidden; border-top: 1px solid var(--line);
+  position: relative; z-index: 1; pointer-events: none; display: flex; align-items: center; justify-content: center; padding: 0 6px;
+  font-size: 12px; color: #1d2329; overflow: hidden;
 }
 .bg-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bg-label.selected { font-weight: 700; }
-.bg-lock { position: absolute; top: 3px; right: 5px; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; opacity: .7; }
+.bg-label.selected { font-weight: 600; }
+.bg-lock { position: absolute; top: 5px; right: 7px; width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; opacity: .7; }
 .od-kind { float: right; width: auto; margin-left: 12px; padding: 2px 6px; font-size: 11px; }
 .bg-label.conflict { color: #b71c1c; font-weight: 700; outline: 2px solid var(--error); outline-offset: -2px; }
-.bitgrid-status { font-size: 12px; min-height: 18px; }
+
+/* Under the grid: the signal under the cursor (or the selected one), a drag in progress, or a hint */
+.bitgrid-info {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap; min-height: 46px; padding: 8px 12px;
+  background: var(--accent-soft); border-radius: 8px;
+}
+.bitgrid-info.hint { background: none; padding-left: 0; padding-right: 0; color: var(--muted); }
+.bitgrid-info .sw { width: 10px; align-self: stretch; border-radius: 3px; flex: none; }
+.bitgrid-info .who { display: flex; flex-direction: column; min-width: 120px; }
+.bitgrid-info .who b { font-weight: 600; }
+.bitgrid-info dl { display: flex; gap: 22px; margin: 0; flex-wrap: wrap; }
+.bitgrid-info dt { color: var(--muted); font-size: 11.5px; }
+.bitgrid-info dd { margin: 0; }
+
+/* The heading of the layout: the frame's name as a chip, the free bits and the Grid / Ribbon switch on the right */
+.card > h3.layout-head { align-items: center; margin-bottom: 12px; min-height: 28px; }
+.layout-head .chip { font-family: var(--mono); font-size: 12px; font-weight: 400; padding: 1px 7px; background: var(--hover); border: 1px solid var(--line); border-radius: 5px; }
+.layout-head .layout-meta { margin-left: auto; display: flex; align-items: center; gap: 14px; font-weight: 400; }
+.layout-head .free { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.layout-head .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.view-switch { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }
+.view-switch button { border: 0; border-radius: 0; padding: 3px 11px; background: none; }
+.view-switch button + button { border-left: 1px solid var(--line-strong); }
+.view-switch button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+/* Ribbon: the frame as strips of 64 bits, bit 0 on the left (Intel order); a signal is one block across byte joints */
+.ribbon { display: flex; flex-direction: column; gap: 14px; user-select: none; }
+.rb { display: grid; position: relative; }
+.rb-n { font-size: 10.5px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+.rb-n.b0 { color: var(--fg); font-weight: 600; }
+.rb-byte { background: var(--grid-empty); margin: 0 1px; border-radius: 6px; }
+.rb-byte.odd { background: color-mix(in srgb, var(--grid-empty) 70%, var(--panel)); }
+.rb-sig {
+  position: relative; z-index: 1; margin: 0 1px; border-radius: 6px; padding: 0 3px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; overflow: hidden; color: #1d2329; cursor: pointer; transition: opacity 0.12s;
+}
+.rb-sig span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.rb-sig small { font-size: 10.5px; opacity: 0.75; font-family: var(--mono); }
+.ribbon.has-selection .rb-sig:not(.sel) { opacity: 0.55; }
+.rb-sig.sel { box-shadow: 0 0 0 2px var(--accent); z-index: 2; font-weight: 600; }
+.rb-bl { font-size: 11.5px; color: var(--muted); padding-top: 5px; margin: 4px 1px 0; border-top: 1px solid var(--line-strong); font-family: var(--mono); }
 
 /* ------------------------------------------------------------------ YAML */
 .yaml-editor { display: flex; flex-direction: column; height: 100%; }
