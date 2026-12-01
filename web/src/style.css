@@ -329,6 +329,29 @@ button.cap-seg { border: 0; border-left: 1px solid var(--line); border-radius: 0
 .insp-foot .danger { margin-left: auto; color: var(--error); }
 @media (prefers-reduced-motion: reduce) { .sec-toggle .i { transition: none; } }
 
+/* The revision history: a timeline, newest on top; an empty history says what it is for */
+.timeline { list-style: none; margin: 0; padding: 0 0 0 22px; position: relative; }
+.timeline::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; background: var(--line); border-radius: 2px; }
+.tl-entry { position: relative; padding: 2px 0 18px; }
+.tl-entry:last-child { padding-bottom: 2px; }
+.tl-entry::before { content: ""; position: absolute; left: -22px; top: 6px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%;
+  background: var(--panel); border: 2px solid var(--accent); }
+.tl-entry.latest::before { background: var(--accent); }
+.tl-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.tl-ver { border: 0; background: none; padding: 0; font-weight: 600; font-size: 14px; color: var(--fg); cursor: pointer; }
+.tl-ver:hover { color: var(--accent); text-decoration: underline; }
+.tl-who { margin-left: auto; display: inline-flex; gap: 8px; align-items: baseline; }
+.tl-who a { color: var(--muted); }
+.tl-changes { margin: 6px 0 0; padding-left: 18px; }
+.tl-changes li { margin: 2px 0; }
+.empty-state { text-align: center; padding: 34px 20px 38px; }
+.empty-state .es-icon { width: 44px; height: 44px; margin: 0 auto 10px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
+.empty-state .es-icon .i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.empty-state h4 { margin: 0 0 4px; font-size: 15px; }
+.empty-state p { margin: 0 auto 14px; max-width: 54ch; }
+.doc-tabs { margin: 0 0 12px; }
+.cap-seg.ok { background: color-mix(in srgb, var(--ok) 14%, var(--panel)); color: var(--ok); font-weight: 600; }
+
 /* A device or a bus: the exchange as one table with a green Transmits group and an amber Receives group */
 .cap-seg.plain { cursor: default; }
 .insp-title { padding: 6px 4px 8px; font-weight: 600; border-bottom: 1px solid var(--line-strong); margin-bottom: 4px; }
@@ -482,8 +505,15 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ bit grid */
 .bitgrid-wrap { display: flex; flex-direction: column; gap: 10px; }
-.mux-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.mux-bar button.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.mux-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mux-label { color: var(--muted); }
+.mux-label b { color: var(--fg); font-weight: 600; }
+.mux-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; background: var(--panel); }
+.mux-seg button { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 0; background: none; padding: 4px 12px; }
+.mux-seg button + button { border-left: 1px solid var(--line-strong); }
+.mux-seg button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.mux-seg .mux-v { font-size: 11.5px; color: var(--muted); background: var(--hover); border-radius: 4px; padding: 0 5px; font-weight: 400; }
+.mux-seg button.on .mux-v { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .bitgrid {
   display: grid; grid-template-columns: 52px repeat(8, minmax(58px, 1fr)); gap: 0; position: relative; user-select: none;
 }

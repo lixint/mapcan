@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { hex, rangeLabel } from "../bits";
-import { addBus, addDevice, addDeviceInFile, addFrame, addSdo, addSignal, canRename, duplicateNode, receiveFrame, removeNode, removeSelected,
+import { addBus, addDevice, addDeviceInFile, addFrame, addRevision, addSdo, addSignal, canRename, duplicateNode, receiveFrame, removeNode, removeSelected,
   renameNode, stopReceiving } from "../edit";
 import { applies, CANOPEN_DLC, describe, encodingChangeOps, fieldHelp, FORMS, isRequired, optionsOf, parseInteger, ParseError,
   placeholderOf, UI_HELP, type FieldDef, type FormContext, type FormKind } from "@mapcan/forms";
@@ -9,7 +9,7 @@ import { canonicalPath, deviceLabel, displayName, getAt, HISTORY_PATH, isCanopen
   startsWith, txt } from "../model";
 import { actions, askUser, includedPath, lang, resolvedFrames, selectedFramePath, selectedResolvedFrame, store, toast,
   viewData } from "../store";
-import type { Diagnostic, Op, Path } from "../types";
+import type { Diagnostic, Op, Path, ResolvedFrame } from "../types";
 import BitGrid from "./BitGrid.vue";
 import SdoFrame from "./SdoFrame.vue";
 import DocumentRequisites from "./DocumentRequisites.vue";
@@ -23,6 +23,7 @@ import StructureNavigation from "./StructureNavigation.vue";
 import StructuresPanel from "./StructuresPanel.vue";
 import { effectiveStructure, structureNames, structureOwner as valueOwner } from "../structures";
 import ObjectsTable from "./ObjectsTable.vue";
+import RevisionTimeline from "./RevisionTimeline.vue";
 import { dictionary, kindOf, objectTypeOps, objectValue, SDO_FUNCTIONS, sdoEnabled, withSdo } from "../od";
 import ValueTable from "./ValueTable.vue";
 import { N_, t } from "../i18n";
@@ -555,7 +556,36 @@ const head = computed(() => {
 const headRef = computed(() => canonicalPath(data.value, head.value.path));
 // A device or a bus has the same layout: the exchange or the devices on the left, the form as an inspector on the right
 const hub = computed(() => kind.value === "device" || kind.value === "bus");
-const wide = computed(() => workspace.value || hub.value);
+// The document: its overview (the buses, the history, the form as an inspector) and the PDF template on a tab of its own
+const docTab = ref<"overview" | "pdf">("overview");
+const docOverview = computed(() => kind.value === "document" && docTab.value === "overview");
+const docPdf = computed(() => kind.value === "document" && docTab.value === "pdf");
+const wide = computed(() => workspace.value || hub.value || docOverview.value);
+// The sections of the inspector fold only when there are several; a lone section is just the form
+const accordion = computed(() => wide.value && sections.value.length + (muxControl.value ? 1 : 0) > 1);
+const history = computed<any[]>(() => data.value?.document?.history ?? []);
+/** The capsule of the document and of its history: a few facts in one line. */
+const infoCapsule = computed<Array<{ text: string; tone?: string }> | null>(() => {
+  if (kind.value === "document") {
+    const langDef = (FORMS.document ?? []).flatMap((sec) => sec.fields).find((f) => f.key === "language");
+    const language = langDef ? optionsOf(langDef, formCtx.value).find(([v]) => v === node.value?.language)?.[1] : "";
+    return [
+      ...(node.value?.version ? [{ text: `${t("Version")} ${node.value.version}` }] : []),
+      ...(language ? [{ text: String(language) }] : []),
+      { text: `${t("Buses")} ${buses.value.length}` },
+      { text: `${t("Frames")} ${buses.value.reduce((n: number, b: any) => n + b.frames, 0)}` },
+      { text: `${t("Entries")} ${history.value.length}`, tone: history.value.length ? "ok" : undefined },
+    ];
+  }
+  if (kind.value === "history") {
+    return [
+      { text: txt(data.value?.document?.title, lang.value) || t("Document") },
+      ...(history.value.length ? [{ text: t("Latest {version}", { version: history.value[0]?.version }), tone: "ok" }] : []),
+      { text: `${t("Entries")} ${history.value.length}` },
+    ];
+  }
+  return null;
+});
 
 /** The capsule over the heading: the bus, the sender and the receivers of the frame. */
 const capsule = computed(() => {
@@ -651,6 +681,22 @@ function peerLabel(name: string): string {
   const d = (getAt(data.value, path.value.slice(0, 2))?.devices ?? []).find((x: any) => x?.name === name);
   return d ? deviceLabel(d, lang.value) : name;
 }
+/** Every message of the bus once, those of its devices too: by CAN ID, a frame described at its sender wins over a copy at a receiver. */
+const busFrames = computed(() => {
+  if (kind.value !== "bus") return [];
+  const seen = new Map<string, ResolvedFrame>();
+  for (const f of (store.state?.resolved?.frames ?? []).filter((x) => x.path[1] === path.value[1])) {
+    const key = f.can_id != null ? `${f.can_id}:${f.extended}` : pathKey(f.path);
+    const old = seen.get(key);
+    if (!old || (old.direction === "rx" && f.direction !== "rx")) seen.set(key, f);
+  }
+  return [...seen.values()].sort((a, b) => (a.can_id ?? Infinity) - (b.can_id ?? Infinity)).map((f) => {
+    const nd = getAt(data.value, f.path);
+    return { path: f.path, name: f.name, label: displayName(nd, lang.value), id: hex(f.can_id, f.extended ? 8 : 3),
+      type: nd?.canopen ?? "raw", desc: txt(nd?.description, lang.value), n: f.signals.length,
+      sender: f.sender ? peerLabel(f.sender) : "—", own: f.path[2] === "frames" };
+  });
+});
 /** The device page: what it transmits (with the receivers) and what it receives (with the senders), one list. */
 const exchangeTx = computed(() => childFrames.value.map((f) => ({ ...f, peers: (resolvedFrames.value.get(pathKey(f.path))?.receivers ?? []).map(peerLabel) })));
 const exchangeRx = computed(() => exchange.value?.receives ?? []);
@@ -673,7 +719,7 @@ const hubCapsule = computed(() => {
   }
   const protocolDef = (FORMS.bus ?? []).flatMap((sec) => sec.fields).find((f) => f.key === "protocol");
   const protocol = protocolDef ? optionsOf(protocolDef, formCtx.value).find(([v]) => v === (node.value?.protocol ?? "canopen"))?.[1] : "";
-  return { busPath: bp, protocol: protocol ? String(protocol) : "", speed, devices: devices.value.length, frames: childFrames.value.length };
+  return { busPath: bp, protocol: protocol ? String(protocol) : "", speed, devices: devices.value.length, frames: busFrames.value.length };
 });
 
 const buses = computed(() => {
@@ -834,6 +880,11 @@ async function setSelector(e: Event) {
             </template>
           </div>
         </div>
+        <div v-else-if="infoCapsule" class="cap-wrap">
+          <div class="cap">
+            <span v-for="(seg, i) in infoCapsule" :key="i" class="cap-seg plain" :class="seg.tone">{{ seg.text }}</span>
+          </div>
+        </div>
         <div v-else class="crumbs">
           <a @click="actions.select(['document'])">{{ txt(data?.document?.title, lang) || t("Document") }}</a>
           <template v-for="c in crumbs" :key="c.path.join('/')">
@@ -867,6 +918,7 @@ async function setSelector(e: Event) {
                 :aria-label="t('Copy path {path}', { path: headRef })" @click="copyRefPath(headRef)">
           <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1" /></svg>
         </button>
+        <button v-if="kind === 'history' && !readonly && history.length" class="primary" @click="addRevision">+ {{ t("Entry") }}</button>
         <template v-if="head.path === path && isListItem && !readonly && !store.selectedSender">
           <button class="icon" :title="t('Duplicate')" :aria-label="t('Duplicate')" @click="duplicateNode(path)">
             <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" /></svg>
@@ -879,6 +931,14 @@ async function setSelector(e: Event) {
       </div>
     </header>
 
+    <nav v-if="kind === 'document'" class="structure-tabs doc-tabs" role="tablist">
+      <span class="tab" :class="{ active: docTab === 'overview' }">
+        <button class="tab-label" role="tab" :aria-selected="docTab === 'overview'" @click="docTab = 'overview'">{{ t("Overview") }}</button>
+      </span>
+      <span class="tab" :class="{ active: docTab === 'pdf' }">
+        <button class="tab-label" role="tab" :aria-selected="docTab === 'pdf'" @click="docTab = 'pdf'">{{ t("PDF template") }}</button>
+      </span>
+    </nav>
     <StructureNavigation v-if="structureOwner" :owner="structureOwner"
                          :active="activeStructure || (['objects', 'object', 'od_entry'].includes(kind) ? 'objects' : '')"
                          @select="selectStructure" />
@@ -1092,29 +1152,58 @@ async function setSelector(e: Event) {
     </section>
     <section v-if="kind === 'bus'" class="card">
       <h3>
-        {{ t("Frames") }} <span class="muted">{{ childFrames.length }}</span>
+        {{ t("Frames") }} <span class="muted">{{ busFrames.length }}</span>
         <span class="card-actions">
           <button v-if="!readonly" class="small" @click="addFrame(path)">+ {{ t("Frame") }}</button>
         </span>
       </h3>
-      <table v-if="childFrames.length" class="list">
-        <thead><tr><th>ID</th><th>{{ t("Frame") }}</th><th>{{ t("Type") }}</th><th>{{ canopen ? t("Objects") : t("Signals") }}</th>
-          <th>{{ t("Description") }}</th><th v-if="!readonly"></th></tr></thead>
+      <table v-if="busFrames.length" class="list">
+        <thead><tr><th>ID</th><th>{{ t("Frame") }}</th><th v-if="canopen">{{ t("Type") }}</th><th>{{ t("Sender") }}</th>
+          <th>{{ canopen ? t("Objects") : t("Signals") }}</th><th>{{ t("Description") }}</th><th v-if="!readonly"></th></tr></thead>
         <tbody>
-          <tr v-for="f in childFrames" :key="f.name" class="clickable" @click="actions.select(f.path)">
-            <td class="mono">{{ f.id }}</td><td>{{ f.label }}<span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td><td>{{ f.type }}</td>
+          <tr v-for="f in busFrames" :key="f.id + f.name" class="clickable" @click="actions.select(f.path)">
+            <td class="mono">{{ f.id }}</td><td>{{ f.label }}<span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
+            <td v-if="canopen">{{ f.type }}</td><td>{{ f.sender }}</td>
             <td>{{ f.n }}</td><td>{{ f.desc }}</td>
-            <td v-if="!readonly" class="act"><button v-if="!f.foreign && !isSdo(f.type)" class="icon danger" :title="t('Delete')" :aria-label="t('Delete')"
+            <td v-if="!readonly" class="act"><button v-if="f.own && !isSdo(f.type)" class="icon danger" :title="t('Delete')" :aria-label="t('Delete')"
                                                   @click.stop="removeNode(f.path)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button></td>
           </tr>
         </tbody>
       </table>
       <p v-else class="muted">{{ t("No frames.") }}</p>
     </section>
+    <section v-if="docOverview" class="card">
+      <h3>
+        {{ t("Buses") }} <span class="muted">{{ buses.length }}</span>
+        <span v-if="!readonly" class="card-actions">
+          <button class="small" @click="addBus()">+ {{ t("Bus") }}</button>
+        </span>
+      </h3>
+      <table v-if="buses.length" class="list">
+        <thead><tr><th>{{ t("Bus") }}</th><th>{{ t("Protocol") }}</th><th>{{ t("Devices") }}</th><th>{{ t("Frames") }}</th></tr></thead>
+        <tbody>
+          <tr v-for="b in buses" :key="b.name" class="clickable" @click="actions.select(b.path)">
+            <td>{{ b.label }}<span v-if="b.label !== b.name" class="ident">{{ b.name }}</span></td><td>{{ b.protocol }}</td>
+            <td>{{ b.devices }}</td><td>{{ b.frames }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="muted">{{ t("No buses.") }}</p>
+    </section>
+
+    <!-- The revision history is a separate node of the tree: the latest entries here -->
+    <section v-if="docOverview" class="card">
+      <h3>
+        {{ t("Revision history") }} <span class="muted">{{ history.length }}</span>
+        <span class="card-actions"><button class="small" @click="actions.select(HISTORY_PATH)">{{ t("Open history") }}</button></span>
+      </h3>
+      <RevisionTimeline v-if="history.length" :entries="history" :limit="2" />
+      <p v-else class="muted">{{ t("No entries yet.") }}</p>
+    </section>
     </div>
     <div :class="wide ? 'ne-side' : 'ne-plain'">
     <!-- An SDO frame has no properties: anyone may send requests, its layout is the standard one -->
-    <section v-if="kind !== 'history' && kind !== 'objects' && !isSdoFrame" class="card" :class="{ insp: wide }">
+    <section v-if="kind !== 'history' && kind !== 'objects' && !isSdoFrame && !docPdf" class="card" :class="{ insp: wide }">
       <!-- The workspace: the form of the frame or of its selected signal, a tab for each -->
       <div v-if="workspace" class="insp-tabs" role="tablist">
         <button type="button" role="tab" :class="{ on: kind === 'frame' }" :aria-selected="kind === 'frame'" @click="goFrame">
@@ -1126,21 +1215,21 @@ async function setSelector(e: Event) {
         <button v-if="kind === 'flag'" type="button" role="tab" class="on" aria-selected="true">
           {{ t("Flag") }} <span class="muted mono">{{ node?.name }}</span></button>
       </div>
-      <div v-else-if="hub" class="insp-title">{{ t("Properties") }}</div>
+      <div v-else-if="hub || docOverview" class="insp-title">{{ t("Properties") }}</div>
       <h3 v-else>{{ t("Properties") }} <span v-if="hasRequired" class="muted req-note"><span class="req">*</span> {{ t("— required field") }}</span></h3>
       <!-- One row per section: its name on the left, its fields in a grid on the right (short fields take one
            column, the others two, texts the whole row) -->
       <div class="form-rows">
-        <div v-for="(sec, i) in sections" :key="sec.title ?? ''" class="form-row" :class="{ acc: wide, open: wide && isOpen(sec.title) }">
-          <h4 class="form-section">
-            <button v-if="wide" type="button" class="sec-toggle" :aria-expanded="isOpen(sec.title)" @click="toggleSection(sec.title)">
+        <div v-for="(sec, i) in sections" :key="sec.title ?? ''" class="form-row" :class="{ acc: accordion, open: accordion && isOpen(sec.title) }">
+          <h4 v-if="!wide || accordion" class="form-section">
+            <button v-if="accordion" type="button" class="sec-toggle" :aria-expanded="isOpen(sec.title)" @click="toggleSection(sec.title)">
               <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
               <span class="nm">{{ t(sec.title ?? "General") }}</span>
               <span v-if="!isOpen(sec.title)" class="sum">{{ sectionSummary(sec) }}</span>
             </button>
             <template v-else>{{ t(sec.title ?? "General") }}</template>
           </h4>
-          <div v-show="!wide || isOpen(sec.title)" class="form-grid" :class="{ pair: sec.fields.length === 2 && sec.fields.every((f) => f.wide) }">
+          <div v-show="!accordion || isOpen(sec.title)" class="form-grid" :class="{ pair: sec.fields.length === 2 && sec.fields.every((f) => f.wide) }">
             <!-- RX frame: pick a frame of another device instead of it -->
             <label v-if="i === 0 && rxSources.length && !readonly" class="field">
               <span class="field-label"><HelpTip :text="UI_HELP.source" />{{ t("Frame of another device") }}</span>
@@ -1206,16 +1295,16 @@ async function setSelector(e: Event) {
         </div>
         <!-- Multiplexing of the frame: the selector among its signals (#149); each switched signal names its
              selector values in its own form -->
-        <div v-if="muxControl" class="form-row" :class="{ acc: wide, open: wide && isOpen('Multiplexing') }">
+        <div v-if="muxControl" class="form-row" :class="{ acc: accordion, open: accordion && isOpen('Multiplexing') }">
           <h4 class="form-section">
-            <button v-if="wide" type="button" class="sec-toggle" :aria-expanded="isOpen('Multiplexing')" @click="toggleSection('Multiplexing')">
+            <button v-if="accordion" type="button" class="sec-toggle" :aria-expanded="isOpen('Multiplexing')" @click="toggleSection('Multiplexing')">
               <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
               <span class="nm">{{ t("Multiplexing") }}</span>
               <span v-if="!isOpen('Multiplexing')" class="sum">{{ muxSummary }}</span>
             </button>
             <template v-else>{{ t("Multiplexing") }}</template>
           </h4>
-          <div v-show="!wide || isOpen('Multiplexing')" class="form-grid">
+          <div v-show="!accordion || isOpen('Multiplexing')" class="form-grid">
             <label class="field">
               <span class="field-label"><HelpTip :text="UI_HELP.mux" />{{ t("Selector (mux)") }}</span>
               <select :value="muxControl.selector" :disabled="readonly" @change="setSelector">
@@ -1241,40 +1330,12 @@ async function setSelector(e: Event) {
       </div>
     </section>
 
-    <DocumentRequisites v-if="kind === 'document'" />
+    <DocumentRequisites v-if="docPdf" />
     <HistoryEditor v-if="kind === 'history' || kind === 'revision'" :path="path" />
 
     </div>
     </div>
 
-    <section v-if="kind === 'document'" class="card">
-      <h3>
-        {{ t("Buses") }} <span class="muted">{{ buses.length }}</span>
-        <span v-if="!readonly" class="card-actions">
-          <button class="small" @click="addBus()">+ {{ t("Bus") }}</button>
-        </span>
-      </h3>
-      <table v-if="buses.length" class="list">
-        <thead><tr><th>{{ t("Bus") }}</th><th>{{ t("Protocol") }}</th><th>{{ t("Devices") }}</th><th>{{ t("Frames") }}</th></tr></thead>
-        <tbody>
-          <tr v-for="b in buses" :key="b.name" class="clickable" @click="actions.select(b.path)">
-            <td>{{ b.label }}<span v-if="b.label !== b.name" class="ident">{{ b.name }}</span></td><td>{{ b.protocol }}</td>
-            <td>{{ b.devices }}</td><td>{{ b.frames }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="muted">{{ t("No buses.") }}</p>
-    </section>
-
-    <!-- The revision history is a separate node of the tree -->
-    <section v-if="kind === 'document'" class="card">
-      <h3>{{ t("Revision history") }} <span class="muted">{{ node?.history?.length ?? 0 }}</span></h3>
-      <p v-if="node?.history?.length" class="muted">
-        {{ t("Latest entry:") }} <b class="mono">{{ node.history[0].version }}</b>
-        <template v-if="node.history[0].date"> {{ t("({date})", { date: node.history[0].date }) }}</template>
-      </p>
-      <button class="small" @click="actions.select(HISTORY_PATH)">{{ t("Open history") }}</button>
-    </section>
     </template>
   </div>
 </template>

@@ -221,6 +221,24 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(page.getByRole("heading", { name: /^Frame pump_state/ })).toBeVisible();
   });
 
+  test("the document has an overview with an inspector and a PDF template tab; an empty history says what it is for", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await expect(page.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator(".card.insp .insp-title")).toHaveText("Properties");
+    await expect(page.getByRole("heading", { name: "Buses" })).toBeVisible();
+    await page.getByRole("tab", { name: "PDF template" }).click();
+    await expect(page.getByText("Company logo")).toBeVisible();
+    await expect(page.locator(".card.insp")).toHaveCount(0);
+    await page.getByRole("tab", { name: "Overview" }).click();
+    await page.getByRole("button", { name: "Open history" }).click();
+    await expect(page.getByRole("heading", { name: "No revisions yet" })).toBeVisible();
+    await page.getByRole("button", { name: "+ First entry" }).click();
+    // The new entry opens; back in the history it is the first stop of the timeline
+    await page.locator(".crumbs").getByText("Revision history").click();
+    await expect(page.locator(".timeline .tl-entry")).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "+ Entry" })).toBeVisible();
+  });
+
   test("the multiplexing of a frame is set in the frame: its selector among its signals (#149)", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state");

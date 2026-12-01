@@ -28,7 +28,6 @@
   "": "Правка YAML целиком. Комментарии сохраняются как есть.",
   "(computed)": "(вычислен)",
   "(detached HEAD)": "(не на ветке)",
-  "({date})": "от {date}",
   "+ Approver": "+ Согласующий",
   "+ First entry": "+ Первая запись",
   "+ Field": "+ Поле",
@@ -161,7 +160,6 @@
   "Job title": "Должность",
   "Keep my version": "Оставить мою версию",
   "Language": "Язык",
-  "Latest entry:": "Последняя запись:",
   "Layout and document details": "Оформление и реквизиты",
   "Length": "Длина",
   "Letter": "Литера",
@@ -507,5 +505,9 @@
   "Download and update": "Скачать и обновить",
   "Later": "Позже",
   "Skip this version": "Пропустить версию",
-  "The checksum of the downloaded file does not match the one in the release.": "Контрольная сумма скачанного файла не совпала с указанной в релизе."
+  "The checksum of the downloaded file does not match the one in the release.": "Контрольная сумма скачанного файла не совпала с указанной в релизе.",
+  "PDF template": "Шаблон PDF",
+  "Latest {version}": "Последняя {version}",
+  "No revisions yet": "Ревизий пока нет",
+  "Open entry": "Открыть запись"
 }

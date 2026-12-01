@@ -576,10 +576,12 @@ const info = computed(() => {
     <div v-else class="bitgrid-info hint">{{ status }}</div>
     <!-- Under the grid: the grid starts right under the heading's Bits tab -->
     <div v-if="muxOptions.length" class="mux-bar">
-      <span class="muted">{{ t("Selector") }} <b>{{ selector?.name }}</b>:</span>
-      <button :class="{ active: muxValue === null }" @click="emit('update:muxValue', null)">{{ t("All") }}</button>
-      <button v-for="[v, n] in muxOptions" :key="v" :class="{ active: muxValue === v }"
-              @click="emit('update:muxValue', v)">{{ v }}{{ n ? " · " + n : "" }}</button>
+      <span class="mux-label">{{ t("Selector") }} <b class="mono">{{ selector?.name }}</b></span>
+      <span class="mux-seg" role="group" :aria-label="t('Selector')">
+        <button type="button" :class="{ on: muxValue === null }" :aria-pressed="muxValue === null" @click="emit('update:muxValue', null)">{{ t("All") }}</button>
+        <button v-for="[v, n] in muxOptions" :key="v" type="button" :class="{ on: muxValue === v }" :aria-pressed="muxValue === v"
+                @click="emit('update:muxValue', v)"><span class="mux-v mono">{{ v }}</span>{{ n }}</button>
+      </span>
     </div>
   </div>
 </template>
