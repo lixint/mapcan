@@ -49,23 +49,30 @@ function openExample(name: string) {
           <button class="tab" role="tab" :data-l="t('Examples')" :class="{ active: tab === 'examples' }" :aria-selected="tab === 'examples'" @click="picked = 'examples'">{{ t("Examples") }}</button>
         </nav>
         <h2 v-else>{{ t("Recent") }}</h2>
-        <ul v-if="tab === 'recent' && recent.length" class="start-list">
-          <li v-for="r in recent" :key="r.path">
-            <button :title="r.path" @click="actions.openFile(r.path)">
-              <Icon name="file" />
-              <span class="body"><span class="nm">{{ r.name }}</span><span class="pt">{{ r.dir }}</span></span>
-            </button>
-          </li>
-        </ul>
-        <p v-else-if="tab === 'recent'" class="muted">{{ t("No recent files yet.") }}</p>
-        <ul v-else class="start-list">
-          <li v-for="e in examples" :key="e.name">
-            <button :title="t('Save a copy and open it')" @click="openExample(e.name)">
-              <Icon name="file" />
-              <span class="body"><span class="nm">{{ e.title }}</span><span class="pt">{{ t("Save a copy and open it") }}</span></span>
-            </button>
-          </li>
-        </ul>
+        <!-- Both lists share one cell, so the block keeps the height of the taller one and the links below do not jump -->
+        <div class="start-panes">
+          <div class="pane" :class="{ off: tab !== 'recent' }" :inert="tab !== 'recent'">
+            <ul v-if="recent.length" class="start-list">
+              <li v-for="r in recent" :key="r.path">
+                <button :title="r.path" @click="actions.openFile(r.path)">
+                  <Icon name="file" />
+                  <span class="body"><span class="nm">{{ r.name }}</span><span class="pt">{{ r.dir }}</span></span>
+                </button>
+              </li>
+            </ul>
+            <p v-else class="muted">{{ t("No recent files yet.") }}</p>
+          </div>
+          <div v-if="examples.length" class="pane" :class="{ off: tab !== 'examples' }" :inert="tab !== 'examples'">
+            <ul class="start-list">
+              <li v-for="e in examples" :key="e.name">
+                <button :title="t('Save a copy and open it')" @click="openExample(e.name)">
+                  <Icon name="file" />
+                  <span class="body"><span class="nm">{{ e.title }}</span><span class="pt">{{ t("Save a copy and open it") }}</span></span>
+                </button>
+              </li>
+            </ul>
+          </div>
+        </div>
       </div>
 
       <p class="start-links">

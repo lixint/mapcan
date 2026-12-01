@@ -829,6 +829,9 @@ a.gh { color: var(--accent); margin-left: 4px; }
 .start-files { min-width: 0; }
 .start-files h2 { font-size: 13px; font-weight: 600; margin: 0 0 10px; padding: 4px 0; }
 .start-files .structure-tabs { margin-bottom: 10px; }
+.start-panes { display: grid; }
+.start-panes .pane { grid-area: 1 / 1; min-width: 0; }
+.start-panes .pane.off { visibility: hidden; }
 .start-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
 .start-list li + li { border-top: 1px solid var(--line); }
 .start-list button { width: 100%; display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 12px;
