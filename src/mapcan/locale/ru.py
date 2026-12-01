@@ -647,6 +647,9 @@ RU: dict[str, str] = {
         "на сервере есть коммиты, которых нет здесь: сначала получите изменения (pull)",
     "the editor is running in read-only mode": "редактор запущен в режиме только для чтения",
     "invalid instance token": "неверный токен экземпляра",
+    "update checks are turned off": "проверка обновлений выключена",
+    "there is no installer to update to": "нет установщика, до которого можно обновиться",
+    "the update is not downloaded yet": "обновление ещё не скачано",
     "{path}: characters {chars} are not in the {encoding} encoding and were written as '?'":
         "{path}: символы {chars} не входят в кодировку {encoding} и записаны как «?»",
     "invalid Host header": "недопустимый заголовок Host",

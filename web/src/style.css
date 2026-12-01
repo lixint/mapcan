@@ -166,10 +166,6 @@ input[readonly], textarea[readonly] { background: var(--bg); }
   display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--warning-soft);
   border-bottom: 1px solid var(--warning); color: var(--fg);
 }
-.update-banner {
-  display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--info-soft);
-  border-bottom: 1px solid var(--info); color: var(--fg);
-}
 .loading { padding: 40px; color: var(--muted); }
 
 .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(240px, 320px) 1fr; }
@@ -891,3 +887,46 @@ h2 .renamable.secondary { color: var(--muted); }
 .structure-values input:not([type="checkbox"]) { width: 100%; min-width: 140px; }
 .od-table .od-dev { text-align: center; }
 .od-table th.od-dev { font-size: 11px; font-weight: 600; }
+
+/* ------------------------------------------------------------------ update chip (TopBar.vue) */
+/* The chip is the same 28px pill as Git, in the accent: the icon, the ring and the percent always, the label from 1600px */
+.pill.update { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 600; }
+.pill.update:hover { background: var(--accent-soft); filter: brightness(0.97); }
+.pill.update.ready { background: var(--accent); color: var(--accent-fg); }
+.pill.update.err { border-color: var(--error); background: var(--error-soft); color: var(--error); }
+.pill.update .i { color: inherit; }
+.pill.update .pct { font-variant-numeric: tabular-nums; }
+.pill.update .ring { width: 14px; height: 14px; flex: none; position: relative; border-radius: 50%; background: conic-gradient(var(--accent) calc(var(--p, 0) * 100%), var(--line-strong) 0); }
+.pill.update .ring::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--accent-soft); }
+/* Below 1600px the right side of the bar has no room for a label next to the file pill in the middle */
+@media (max-width: 1600px) { .pill.update .upd-label { display: none; } .pill.update { padding: 0 8px; } }
+@media (max-width: 1600px) { .pill.update .pct { margin-left: 0; } }
+
+/* The popover is a .dropdown: its position, border and shadow come from there */
+.dropdown.update-pop { width: 380px; max-width: calc(100vw - 24px); padding: 0; gap: 0; }
+.update-pop .up-body { padding: 12px 14px; }
+.update-pop h4 { margin: 0 0 2px; font-size: 13px; }
+.update-pop .up-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--muted); }
+.update-pop ul { margin: 8px 0 0; padding-left: 16px; }
+.update-pop li + li { margin-top: 2px; }
+.update-pop p { margin: 6px 0 0; }
+.update-pop .up-row { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.update-pop .up-row .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.update-pop .up-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+/* .dropdown button is a flat full-width row; these are real buttons */
+.update-pop .up-acts button, .update-pop .up-acts a {
+  display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 4px 10px; border: 1px solid var(--line-strong);
+  border-radius: 5px; background: var(--panel); text-align: center;
+}
+.update-pop .up-acts button:hover:not(:disabled), .update-pop .up-acts a:hover { background: var(--hover); }
+.update-pop .up-acts .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.update-pop .up-acts .primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+.update-pop .up-acts .link { border-color: transparent; background: none; color: var(--accent); }
+.update-pop .up-acts .link:hover { background: var(--accent-soft); }
+.update-pop .up-acts .i { width: 14px; height: 14px; color: inherit; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.update-pop .bar { position: relative; overflow: hidden; height: 4px; margin-top: 10px; border-radius: 2px; background: var(--line); }
+.update-pop .bar i { position: absolute; inset: 0; background: var(--accent); transform-origin: left; transform: scaleX(var(--p, 0)); }
+@media (prefers-reduced-motion: no-preference) { .update-pop .bar i { transition: transform 0.14s linear; } }
+.update-pop .cmd { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 4px 4px 4px 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); }
+.update-pop .cmd code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: 12px; }
+.update-pop .cmd button { width: auto; flex: none; padding: 2px 8px; border: 1px solid var(--line-strong); background: var(--panel); }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "../api";
-import { actions, exportLang, lang, store } from "../store";
+import { actions, exportLang, lang, store, updatePopover, yamlLocal } from "../store";
 import { docLanguages, N_, t } from "../i18n";
 import { DOCS_URL, issueUrl, releaseUrl } from "../links";
 import BrandMark from "./BrandMark.vue";
@@ -9,7 +9,7 @@ import Icon from "./Icon.vue";
 
 const emit = defineEmits<{ preview: [fmt: "html" | "pdf" | "md"]; diff: [] }>();
 
-type Menu = "file" | "export" | "git" | "save" | "user" | "more";
+type Menu = "file" | "export" | "git" | "save" | "update" | "user" | "more";
 const menu = ref<Menu | null>(null);
 const theme = ref<string>(localStorage.getItem("mapcan-theme") ?? "auto");
 const hasMap = computed(() => !!store.state);
@@ -79,6 +79,73 @@ const initials = computed(() => {
   const n = store.meta?.user.name.trim() ?? "";
   if (!n) return "?";
   return n.split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("");
+});
+
+// ---- update: the chip right of "Save" and its popover. The phase says what the popover offers.
+type UpdatePhase = "offer" | "downloading" | "ready" | "error" | "ask" | "restarting" | "command" | "manual";
+const upd = computed(() => store.update);
+const updPhase = computed<UpdatePhase>(() => {
+  const u = store.update;
+  if (!u) return "offer";
+  if (store.updateRestarting) return "restarting";
+  if (store.updateAsk) return "ask";
+  if (!u.can_apply) return u.kind === "command" ? "command" : "manual";
+  return u.state === "idle" ? "offer" : u.state;
+});
+const updUnsaved = computed(() => !!store.state?.dirty || yamlLocal.value);
+const updPct = computed(() => Math.round((upd.value?.progress ?? 0) * 100));
+const updMb = (bytes: number | null | undefined) => Math.round((bytes ?? 0) / (1024 * 1024));
+const updLabel = computed(() => {
+  switch (updPhase.value) {
+    case "downloading": return t("Downloading");
+    case "ready": case "ask": return t("Restart");
+    case "restarting": return t("Installing…");
+    case "error": return t("Update error");
+    default: return t("Update {version}", { version: upd.value?.latest ?? "" });
+  }
+});
+const updTitle = computed(() => {
+  switch (updPhase.value) {
+    case "downloading": return t("Downloading the update: {percent}%", { percent: updPct.value });
+    case "ready": case "ask": return t("The update is downloaded: restart to install it");
+    case "restarting": return t("Installing the update");
+    case "error": return t("The update failed");
+    default: return t("mapcan {latest} is available (you have {current}).",
+                      { latest: upd.value?.latest ?? "", current: upd.value?.current ?? "" });
+  }
+});
+const updIcon = computed(() => (updPhase.value === "error" ? "warn"
+  : updPhase.value === "ready" || updPhase.value === "ask" || updPhase.value === "restarting" ? "refresh" : "download"));
+const UPDATE_ERRORS: Record<string, string> = {
+  checksum: N_("The checksum of the downloaded file does not match the one in the release."),
+  "no-checksum": N_("The release has no checksum for the installer, so it was not downloaded."),
+  network: N_("The update could not be downloaded. Check the connection and try again."),
+  disk: N_("The file could not be saved to ~/.mapcan/updates. Check the free space and the permissions."),
+};
+const copied = ref(false);
+async function copyCommand() {
+  try {
+    await navigator.clipboard.writeText(upd.value?.command ?? "");
+    copied.value = true;
+    window.setTimeout(() => (copied.value = false), 1500);
+  } catch {
+    /* the clipboard is not available: the command stays selectable */
+  }
+}
+// @click.stop on the buttons that change the popover at once: the clicked button is gone by the time the click reaches
+// window, and closeMenu would take it for a click outside
+function restartNow() {
+  if (updUnsaved.value) store.updateAsk = true;
+  else void actions.applyUpdate(null);
+}
+// The popover opens by itself once per new version (the store raises the flag)
+watch(() => updatePopover.open, (open) => {
+  if (!open) return;
+  updatePopover.open = false;
+  menu.value = "update";
+});
+watch(menu, (m) => {
+  if (m !== "update") store.updateAsk = false;
 });
 
 async function toggle(m: Menu) {
@@ -270,6 +337,91 @@ onBeforeUnmount(() => {
         </span>
       </span>
       </template>
+
+    <!-- A newer version: the chip, and a popover with what is new and what to do. Only the icon below 1600px -->
+    <div v-if="store.update" class="menu opt-update">
+      <button class="pill update" :class="{ ready: updPhase === 'ready' || updPhase === 'ask', err: updPhase === 'error' }"
+              :title="updTitle" :aria-label="updTitle" aria-haspopup="dialog" :aria-expanded="menu === 'update'"
+              @click.stop="toggle('update')">
+        <span v-if="updPhase === 'downloading'" class="ring" :style="{ '--p': upd?.progress ?? 0 }" />
+        <Icon v-else :name="updIcon" />
+        <span class="upd-label">{{ updLabel }}</span>
+        <span v-if="updPhase === 'downloading'" class="pct">{{ updPct }}%</span>
+      </button>
+      <div v-if="menu === 'update' && upd" class="dropdown update-pop" role="dialog" :aria-label="t('Update')">
+        <template v-if="updPhase === 'ask'">
+          <div class="up-body">
+            <h4>{{ t("There are unsaved changes") }}</h4>
+            <p>{{ t("Save {file} before the restart? The editor closes while the update is installed.",
+                    { file: store.state?.file ?? "" }) }}</p>
+          </div>
+          <div class="up-acts">
+            <button class="primary" :disabled="store.busy" @click="actions.applyUpdate(true)"><Icon name="save" />{{ t("Save and restart") }}</button>
+            <button @click="actions.applyUpdate(false)">{{ t("Without saving") }}</button>
+            <button class="link" @click.stop="store.updateAsk = false">{{ t("Cancel") }}</button>
+          </div>
+        </template>
+        <template v-else-if="updPhase === 'downloading'">
+          <div class="up-body">
+            <h4>{{ t("Downloading {version} in the background", { version: upd.latest ?? "" }) }}</h4>
+            <div class="up-row"><span class="num">{{ t("{done} of {total} MB", { done: updMb((upd.size ?? 0) * upd.progress), total: updMb(upd.size) }) }}</span>
+              <span>{{ t("you can keep working") }}</span></div>
+            <div class="bar"><i :style="{ '--p': upd.progress }" /></div>
+          </div>
+          <div class="up-acts"><button @click="actions.cancelUpdate()">{{ t("Cancel") }}</button></div>
+        </template>
+        <template v-else-if="updPhase === 'ready'">
+          <div class="up-body">
+            <h4>{{ t("Version {version} is downloaded", { version: upd.latest ?? "" }) }}</h4>
+            <div class="up-row"><Icon name="shield" />{{ t("The checksum matches") }}</div>
+            <p>{{ t("It is installed when you restart. The saved file stays in ~/.mapcan/updates, so you can restart later.") }}</p>
+          </div>
+          <div class="up-acts">
+            <button class="primary" @click.stop="restartNow"><Icon name="refresh" />{{ t("Restart now") }}</button>
+            <button @click="menu = null">{{ t("Not now") }}</button>
+          </div>
+        </template>
+        <template v-else-if="updPhase === 'restarting'">
+          <div class="up-body">
+            <h4>{{ t("Installing {version}", { version: upd.latest ?? "" }) }}</h4>
+            <p>{{ t("The window closes and opens again by itself. Your settings and files in ~/.mapcan are not touched.") }}</p>
+          </div>
+        </template>
+        <template v-else-if="updPhase === 'error'">
+          <div class="up-body">
+            <h4>{{ t("The file was not run") }}</h4>
+            <p>{{ t(UPDATE_ERRORS[upd.error ?? "network"] ?? UPDATE_ERRORS.network) }} {{ t("You still have {current}.", { current: upd.current }) }}</p>
+          </div>
+          <div class="up-acts">
+            <button @click="actions.startUpdate()"><Icon name="refresh" />{{ t("Try again") }}</button>
+            <a :href="upd.url" target="_blank" rel="noopener"><Icon name="ext" />{{ t("Release page") }}</a>
+          </div>
+        </template>
+        <template v-else>
+          <div class="up-body">
+            <h4>{{ t("Version {version}", { version: upd.latest ?? "" }) }}</h4>
+            <div class="up-meta">
+              <span>{{ t("you have {current}", { current: upd.current }) }}</span>
+              <span v-if="updPhase === 'offer' && upd.size">{{ t("{size} MB", { size: updMb(upd.size) }) }}</span>
+              <span v-if="updPhase === 'command'">{{ t("installed with pipx or pip") }}</span>
+            </div>
+            <ul v-if="upd.notes.length"><li v-for="(n, i) in upd.notes" :key="i">{{ n }}</li></ul>
+            <template v-if="updPhase === 'command'">
+              <p>{{ t("Update with this command in a terminal, then restart the editor.") }}</p>
+              <div class="cmd"><code>{{ upd.command }}</code><button @click="copyCommand">{{ copied ? t("Copied") : t("Copy") }}</button></div>
+            </template>
+            <p v-else-if="updPhase === 'manual'">{{ t("Download the new version from the release page and replace this one.") }}</p>
+          </div>
+          <div class="up-acts">
+            <button v-if="updPhase === 'offer'" class="primary" @click="actions.startUpdate()"><Icon name="download" />{{ t("Download and update") }}</button>
+            <a :href="upd.url" target="_blank" rel="noopener"><Icon name="ext" />{{ t("What's new") }}</a>
+            <button v-if="updPhase === 'offer'" @click="menu = null">{{ t("Later") }}</button>
+            <button class="link" @click="actions.skipUpdate()">{{ t("Skip this version") }}</button>
+          </div>
+        </template>
+      </div>
+    </div>
+
     <!-- Profile and theme, documentation and a report -->
     <div class="menu opt-user">
       <button class="avatar-btn" :class="{ empty: !store.meta?.user.name }"

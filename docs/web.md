@@ -23,9 +23,17 @@ mapcan app --browser                     # the same in a browser tab
 * **Port.** 8765, or any free port if it is taken. The window opens once the server is ready.
 * **Closing the window** with unsaved changes asks for confirmation.
 * **Updates.** Once a day the editor checks the
-  [latest release](https://github.com/ordu1453/mapcan/releases/latest) and shows a banner with a
-  link to the installer. **Hide** dismisses it until the next version. To turn the check off, set
-  the environment variable `MAPCAN_NO_UPDATE_CHECK=1`.
+  [latest release](https://github.com/ordu1453/mapcan/releases/latest). When there is a newer
+  version, a chip appears in the top bar, right of **Save** (only the icon below 1600 px of width);
+  its popover opens by itself once per version and shows what is new.
+  With the Windows installer, **Download and update** downloads the installer in the background
+  (you can keep working), checks it against `SHA256SUMS.txt` of the same release (a file whose
+  checksum is missing or does not match is never run) and the chip turns into **Restart**. The
+  restart asks what to do with unsaved changes, closes the window, runs the installer silently and
+  opens the new version; settings and files in `~/.mapcan` are not touched. The downloaded installer
+  is kept in `~/.mapcan/updates` until the next version. With `pipx`, `uv tool` or `pip` the popover
+  shows the command to run in a terminal instead. **Skip this version** hides the chip until the
+  next one. To turn the check off, set the environment variable `MAPCAN_NO_UPDATE_CHECK=1`.
 * **Files.** Window settings, the theme and the selected PDF template are stored in
   `~/.mapcan/webview/`; the desktop app's error log is `~/.mapcan/mapcan.log`.
 
@@ -178,7 +186,9 @@ available at `http://127.0.0.1:8765/api/docs`.
 |---|---|---|
 | GET | `/api/meta` | mapcan version, profile, recent files, whether a map is open |
 | GET/PUT | `/api/user` | Author profile `{name, github}` |
-| GET | `/api/update` | Newer version on GitHub Releases: `{current, latest, newer, url, installer}` (`mapcan app` and local `serve` only) |
+| GET | `/api/update` | Newer version on GitHub Releases: `{current, latest, newer, url, installer, size, notes, kind, command, can_apply, state, progress, error}`; `kind` is `installer`, `command` or `manual`, `state` is `idle`, `downloading`, `ready` or `error` (`mapcan app` and local `serve` only) |
+| POST | `/api/update/download`, `/api/update/cancel` | Start or cancel the background download of the installer (Windows installer builds); `409 update-unavailable` if there is nothing to install |
+| POST | `/api/update/apply` | Close the window and run the downloaded installer; only in `mapcan app`, `409 update-not-ready` before the download is finished |
 | POST | `/api/instance/activate` | `{token, path}`: a second launch hands the file to the running instance (the token is in `~/.mapcan/instance.json`) |
 | GET | `/api/fs/list?dir=` | Folders and YAML files for the file dialog |
 | POST | `/api/file/open`, `/api/file/new`, `/api/file/example`, `/api/file/import_dbc`, `/api/file/save_as`, `/api/file/close` | File operations; `409 unsaved` means there are unsaved changes (pass `force: true` to proceed) |
