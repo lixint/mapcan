@@ -27,13 +27,8 @@ import ObjectsTable from "./ObjectsTable.vue";
 import RevisionTimeline from "./RevisionTimeline.vue";
 import { dictionary, kindOf, objectTypeOps, objectValue, SDO_FUNCTIONS, sdoEnabled, withSdo } from "../od";
 import ValueTable from "./ValueTable.vue";
-import { N_, t } from "../i18n";
+import { t } from "../i18n";
 
-const KIND_LABEL: Record<string, string> = {
-  document: N_("Document"), history: "", revision: N_("History entry"), bus: N_("Bus"),
-  device: N_("Device"), objects: N_("Object dictionary"), frame: N_("Frame"), signal: N_("Signal"), flag: N_("Flag"),
-  sdo: N_("SDO exchange"), object: N_("Object"), od_entry: N_("Entry"), unknown: "",
-};
 
 const path = computed<Path>(() => store.selected);
 const kind = computed(() => nodeKind(path.value));
@@ -105,8 +100,6 @@ const readonly = computed(() => !!store.state?.readonly);
 const diags = computed(() => store.state?.diagnostics ?? []);
 // A signal of a CANopen frame is a dictionary object (CiA 301): the editor calls it so (#151)
 const canopen = computed(() => path.value[0] === "buses" && isCanopen(getAt(data.value, path.value.slice(0, 2))));
-// The heading names the frame also while one of its signals is selected (see "workspace" below)
-const kindLabel = computed(() => (head.value.kind === "signal" && canopen.value ? N_("Object") : KIND_LABEL[head.value.kind]));
 
 // What the form's conditions know about the node (see FormContext in packages/forms/src/spec.ts)
 const formCtx = computed<FormContext>(() => {
@@ -257,8 +250,9 @@ const ownDiags = computed(() => {
 
 const crumbs = computed(() => {
   const out: Array<{ label: string; path: Path }> = [];
-  const p = path.value;
-  for (let n = 2; n <= p.length; n++) {
+  // The path stops above the node in the heading; the object dictionary is a tab of its owner, so it shares its heading
+  const p = kind.value === "objects" ? path.value.slice(0, -1) : head.value.path;
+  for (let n = 2; n < p.length; n++) {
     const sub = p.slice(0, n);
     const k = nodeKind(sub);
     if (k === "unknown" || k === "document") continue;
@@ -822,9 +816,37 @@ async function setSelector(e: Event) {
 </script>
 
 <template>
-  <div v-if="store.state?.data" ref="root" class="node-editor" :class="{ workspace: wide }">
+  <div v-if="store.state?.data" ref="root" class="node-editor" :class="{ workspace: workspace, stack: hub || docOverview }">
+    <div class="ne-top" :class="{ tabbed: !!structureOwner || kind === 'document' }">
     <header class="ne-head">
-      <div>
+      <div class="ne-id">
+        <div v-if="kind !== 'document'" class="crumbs">
+          <a @click="actions.select(['document'])">{{ txt(data?.document?.title, lang) || t("Document") }}</a>
+          <template v-for="c in crumbs" :key="c.path.join('/')">
+            <Icon name="chevr" class="sep" /><a @click="actions.select(c.path)">{{ c.label }}</a>
+          </template>
+        </div>
+        <div class="ne-titlerow">
+        <h2>
+          <InlineRename v-if="renaming" :path="head.path" :field="renaming"
+                        :value="renaming === 'title' ? nodeTitle : head.node?.[renaming] ?? ''" @done="renaming = null" />
+          <template v-else-if="canRename(head.path)">
+            <template v-if="head.kind === 'device' && head.node?.short">
+              <span class="renamable" :title="t('Double-click to edit the abbreviation')"
+                    @dblclick="renaming = 'short'">{{ head.node.short }}</span><span class="vsep" aria-hidden="true" />
+            </template>
+            <span v-if="nodeTitle" class="renamable" :title="t('Double-click to edit the title')"
+                  @dblclick="renaming = 'title'">{{ nodeTitle }}</span>
+            <span class="renamable mono" :class="{ secondary: !!nodeTitle }" :title="t('Double-click to edit the identifier')"
+                  @dblclick="renaming = 'name'">{{ head.node?.name }}</span>
+          </template>
+          <template v-else>
+            {{ head.kind === "document" ? txt(head.node?.title, lang) : head.kind === "history" ? t("Revision history")
+              : head.kind === "revision" ? head.node?.version : head.kind === "objects" ? displayName(getAt(data, head.path.slice(0, -1)), lang)
+                : head.node?.name }}
+          </template>
+          <span v-if="head.kind === 'frame' && rframe" class="mono id-badge">{{ hex(rframe.can_id, rframe.extended ? 8 : 3) }}</span>
+        </h2>
         <!-- A frame, a signal, a flag: the bus, the sender and the receivers in one capsule -->
         <div v-if="capsule" class="cap-wrap">
           <div class="cap">
@@ -890,33 +912,7 @@ async function setSelector(e: Event) {
             <span v-for="(seg, i) in infoCapsule" :key="i" class="cap-seg plain" :class="seg.tone">{{ seg.text }}</span>
           </div>
         </div>
-        <div v-else class="crumbs">
-          <a @click="actions.select(['document'])">{{ txt(data?.document?.title, lang) || t("Document") }}</a>
-          <template v-for="c in crumbs" :key="c.path.join('/')">
-            <Icon name="chevr" class="sep" /><a @click="actions.select(c.path)">{{ c.label }}</a>
-          </template>
         </div>
-        <h2>
-          <span v-if="kindLabel" class="kind-badge">{{ t(kindLabel) }}</span>
-          <InlineRename v-if="renaming" :path="head.path" :field="renaming"
-                        :value="renaming === 'title' ? nodeTitle : head.node?.[renaming] ?? ''" @done="renaming = null" />
-          <template v-else-if="canRename(head.path)">
-            <template v-if="head.kind === 'device' && head.node?.short">
-              <span class="renamable" :title="t('Double-click to edit the abbreviation')"
-                    @dblclick="renaming = 'short'">{{ head.node.short }}</span><span class="vsep" aria-hidden="true" />
-            </template>
-            <span v-if="nodeTitle" class="renamable" :title="t('Double-click to edit the title')"
-                  @dblclick="renaming = 'title'">{{ nodeTitle }}</span>
-            <span class="renamable mono" :class="{ secondary: !!nodeTitle }" :title="t('Double-click to edit the identifier')"
-                  @dblclick="renaming = 'name'">{{ head.node?.name }}</span>
-          </template>
-          <template v-else>
-            {{ head.kind === "document" ? txt(head.node?.title, lang) : head.kind === "history" ? t("Revision history")
-              : head.kind === "revision" ? head.node?.version : head.kind === "objects" ? displayName(getAt(data, head.path.slice(0, -1)), lang)
-                : head.node?.name }}
-          </template>
-          <span v-if="head.kind === 'frame' && rframe" class="mono id-badge">{{ hex(rframe.can_id, rframe.extended ? 8 : 3) }}</span>
-        </h2>
       </div>
       <div class="ne-actions">
         <button v-if="headRef" class="icon" :title="t('Copy path {path}', { path: headRef })"
@@ -948,12 +944,13 @@ async function setSelector(e: Event) {
     </header>
 
     <nav v-if="kind === 'document'" class="structure-tabs doc-tabs" role="tablist">
-      <button class="tab" :class="{ active: docTab === 'overview' }" role="tab" :aria-selected="docTab === 'overview'" @click="docTab = 'overview'">{{ t("Overview") }}</button>
-      <button class="tab" :class="{ active: docTab === 'pdf' }" role="tab" :aria-selected="docTab === 'pdf'" @click="docTab = 'pdf'">{{ t("PDF template") }}</button>
+      <button class="tab" :data-l="t('Overview')" :class="{ active: docTab === 'overview' }" role="tab" :aria-selected="docTab === 'overview'" @click="docTab = 'overview'">{{ t("Overview") }}</button>
+      <button class="tab" :data-l="t('PDF template')" :class="{ active: docTab === 'pdf' }" role="tab" :aria-selected="docTab === 'pdf'" @click="docTab = 'pdf'">{{ t("PDF template") }}</button>
     </nav>
     <StructureNavigation v-if="structureOwner" :owner="structureOwner"
                          :active="activeStructure || (['objects', 'object', 'od_entry'].includes(kind) ? 'objects' : '')"
                          @select="selectStructure" />
+    </div>
     <StructuresPanel v-if="activeStructure && structureOwner" :key="pathKey(structureOwner) + activeStructure"
                      :owner="structureOwner" :name="activeStructure" />
     <template v-if="!activeStructure">

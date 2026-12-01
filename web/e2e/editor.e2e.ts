@@ -159,11 +159,11 @@ test.describe("a map opened by mapcan serve", () => {
     await select(page, "Pump", "pump_state", "pressure");
     await field(page, "Identifier").fill("pressure_new");
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("heading", { name: /^Frame pump_state/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^pump_state/ })).toBeVisible();
     await expect(page.locator(".node-editor tr.clickable").filter({ hasText: "pressure_new" })).toBeVisible();
     // Esc in a frame stays there
     await page.keyboard.press("Escape");
-    await expect(page.getByRole("heading", { name: /^Frame pump_state/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^pump_state/ })).toBeVisible();
   });
 
   test("a name typed in the form goes to its own signal when another one is clicked in the layout", async ({ page, editor }) => {
@@ -190,7 +190,7 @@ test.describe("a map opened by mapcan serve", () => {
     await page.locator('.bg-cell[title="bit 16"]').click();
     await expect(signalTab).toHaveAttribute("aria-selected", "true");
     await expect(signalTab).toContainText("pressure");
-    await expect(page.getByRole("heading", { name: /^Frame pump_state/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^pump_state/ })).toBeVisible();
     await expect(page.locator(".bitgrid")).toBeVisible();
     await expect(page.locator(".sec-toggle").filter({ hasText: "Position" })).toBeVisible();
     await frameTab.click();
@@ -218,7 +218,7 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(page.locator(".card.insp .insp-title")).toHaveText("Properties");
     // The frame opens from its row
     await table.locator("tr.clickable").first().click();
-    await expect(page.getByRole("heading", { name: /^Frame pump_state/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^pump_state/ })).toBeVisible();
   });
 
   test("the document has an overview with an inspector and a PDF template tab; an empty history says what it is for", async ({ page, editor }) => {
@@ -474,7 +474,7 @@ test.describe("the object dictionary of a CANopen bus and its devices (#151)", (
     await openEditor(page, editor);
     await select(page, "Bus");
     await page.locator(".structure-tabs").first().getByRole("tab", { name: "Objects", exact: true }).click();
-    await expect(page.getByRole("heading", { name: /^Object dictionary Bus/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Bus/ })).toBeVisible();
     await expect.poll(() => indices(page)).toEqual(["0x100A", "0x1018", "0x2000"]);
     await expect(page.locator("tr.od-area").filter({ hasText: "Manufacturer area" })).toBeVisible();
     // A standard object not in the map: its tick puts it there
@@ -487,7 +487,7 @@ test.describe("the object dictionary of a CANopen bus and its devices (#151)", (
     await area(page, "Standardized device profiles").getByRole("button", { name: "New object" }).click();
     await expect.poll(() => indices(page)).toEqual(["0x2000", "0x6000"]);
     await page.locator(".od-table .od-name", { hasText: /^object$/ }).click();
-    await expect(page.getByRole("heading", { name: /^Object object/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^object/ })).toBeVisible();
     await expect(page.getByRole("combobox", { name: /Data type/ })).toHaveValue("unsigned8");
   });
 
@@ -511,7 +511,7 @@ test.describe("the object dictionary of a CANopen bus and its devices (#151)", (
     await openEditor(page, editor);
     await select(page, "Drive");
     await page.locator(".structure-tabs").first().getByRole("tab", { name: "Objects", exact: true }).click();
-    await expect(page.getByRole("heading", { name: /^Object dictionary Drive/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^Drive/ })).toBeVisible();
     await expect(page.locator("tr.od-area")).toHaveCount(5);
     await expect.poll(() => indices(page)).toEqual(["0x100A", "0x1018", "0x2000", "0x2100"]);
     const own = page.locator("tr.od-obj").filter({ hasText: "instead of the bus's" });

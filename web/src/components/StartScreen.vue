@@ -45,8 +45,8 @@ function openExample(name: string) {
 
       <div class="start-files">
         <nav v-if="examples.length" class="structure-tabs" role="tablist">
-          <button class="tab" role="tab" :class="{ active: tab === 'recent' }" :aria-selected="tab === 'recent'" @click="picked = 'recent'">{{ t("Recent") }}</button>
-          <button class="tab" role="tab" :class="{ active: tab === 'examples' }" :aria-selected="tab === 'examples'" @click="picked = 'examples'">{{ t("Examples") }}</button>
+          <button class="tab" role="tab" :data-l="t('Recent')" :class="{ active: tab === 'recent' }" :aria-selected="tab === 'recent'" @click="picked = 'recent'">{{ t("Recent") }}</button>
+          <button class="tab" role="tab" :data-l="t('Examples')" :class="{ active: tab === 'examples' }" :aria-selected="tab === 'examples'" @click="picked = 'examples'">{{ t("Examples") }}</button>
         </nav>
         <h2 v-else>{{ t("Recent") }}</h2>
         <ul v-if="tab === 'recent' && recent.length" class="start-list">

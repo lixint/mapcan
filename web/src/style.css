@@ -170,7 +170,7 @@ input[readonly], textarea[readonly] { background: var(--bg); }
 
 .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(240px, 320px) 1fr; }
 .workspace.no-tree { grid-template-columns: 1fr; }
-.content { min-width: 0; min-height: 0; overflow: auto; }
+.content { min-width: 0; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
 
 /* ------------------------------------------------------------------ tree */
 .tree-panel { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
@@ -240,20 +240,29 @@ input[readonly], textarea[readonly] { background: var(--bg); }
 /* ------------------------------------------------------------------ node editor */
 .node-editor { padding: 14px 18px 32px; display: flex; flex-direction: column; gap: 12px; max-width: 1100px; }
 .ne-head { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
-.ne-head h2 { font-size: 18px; display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+.ne-head h2 { font-size: 18px; display: flex; align-items: center; gap: 8px; margin: 0; }
+.ne-id { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ne-titlerow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; min-height: 30px; }
+.ne-titlerow .cap-wrap { margin-bottom: 0; }
+/* The frame of a node page does not move between its tabs: the path line, the heading and the tabs keep their height,
+   and on a bus, a device and the document the heading and the tabs stay on top while the content scrolls */
+.ne-top { display: flex; flex-direction: column; gap: 12px; }
+.ne-top.tabbed { position: sticky; top: 0; z-index: 6; background: var(--bg); margin: -14px -18px 0; padding: 14px 18px 8px; }
+.ne-top .structure-bar, .ne-top .doc-tabs { margin: 0; }
+@media (max-height: 560px) { .ne-top.tabbed { position: static; } }
+.node-editor.stack .ne-split { grid-template-columns: minmax(0, 1fr); }
+.node-editor.stack .ne-side { position: static; max-height: none; }
 .ne-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.crumbs { color: var(--muted); font-size: 12px; }
+.crumbs { color: var(--muted); font-size: 12px; min-height: 22px; }
 .crumbs a { cursor: pointer; }
 .crumbs a:hover { color: var(--accent); text-decoration: underline; }
 .crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; }
 .crumbs .sep { width: 12px; height: 12px; margin: 0 2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; color: var(--line-strong); }
 .crumbs a { padding: 1px 4px; border-radius: 4px; text-decoration: none; }
 .crumbs a:hover { background: var(--hover); text-decoration: none; }
-.crumbs a:last-child { color: var(--fg); }
 .vsep { width: 1px; height: 16px; background: var(--line-strong); }
 .inl { width: 12px; height: 12px; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 button.icon .i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.kind-badge { font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
 .id-badge { font-size: 13px; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 4px; }
 
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
@@ -925,6 +934,8 @@ h2 .renamable.secondary { color: var(--muted); }
 .structure-tabs { display: inline-flex; gap: 2px; padding: 3px; max-width: 100%; overflow-x: auto; background: var(--hover);
   border: 1px solid var(--line); border-radius: 8px; }
 .structure-tabs .tab { border: 0; background: none; border-radius: 6px; padding: 4px 12px; color: var(--muted); white-space: nowrap; }
+.structure-tabs .tab { display: inline-grid; justify-items: center; }
+.structure-tabs .tab::after { content: attr(data-l); font-weight: 600; height: 0; visibility: hidden; overflow: hidden; }
 .structure-tabs .tab:hover:not(.active) { background: none; color: var(--fg); }
 .structure-tabs .tab.active { background: var(--panel); color: var(--fg); font-weight: 600; box-shadow: 0 0 0 1px var(--line); }
 .structure-tabs .tab.active:hover { background: var(--panel); }

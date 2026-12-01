@@ -55,16 +55,16 @@ async function add() {
   <div class="structure-nav">
     <div class="structure-bar">
       <nav class="structure-tabs" role="tablist" :aria-label="t('Structures')">
-        <button class="tab" role="tab" :class="{ active: !active }" :aria-selected="!active" @click="emit('select', '')">{{ t("Overview") }}</button>
-        <button v-for="n in names" :key="n" class="tab" role="tab" :class="{ active: active === n }" :aria-selected="active === n"
+        <button class="tab" role="tab" :data-l="t('Overview')" :class="{ active: !active }" :aria-selected="!active" @click="emit('select', '')">{{ t("Overview") }}</button>
+        <button v-for="n in names" :key="n" class="tab" role="tab" :data-l="title(n)" :class="{ active: active === n }" :aria-selected="active === n"
                 @click="emit('select', n)">{{ title(n) }}</button>
       </nav>
       <button v-if="!readonly" class="tab-add" :class="{ active: adding }" :aria-expanded="adding" @click="adding = !adding">
         <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{{ t("Structure") }}
       </button>
       <span class="spacer" />
-      <div v-if="!readonly && active" class="menu">
-        <button class="icon" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="more" @click.stop="more = !more">
+      <div v-if="!readonly" class="menu">
+        <button class="icon" :disabled="!active" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" :aria-expanded="more" @click.stop="more = !more">
           <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" /></svg>
         </button>
         <div v-if="more" class="dropdown" role="menu" @click="more = false">
