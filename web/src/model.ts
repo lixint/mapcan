@@ -118,6 +118,12 @@ export interface TreeNode {
   sub: string;
   /** The tooltip of sub (a bus: what its estimated load is, or why there is none). */
   subHint?: string;
+  /** The second line of a bus, device or frame in the tree: what is inside (frames, signals, devices). */
+  meta?: string;
+  /** A bus: its bit rate, the identifier on the second line (a device and a frame show sub there). */
+  ident?: string;
+  /** The first frame of a direction group: how many frames the group has. */
+  groupCount?: number;
   children: TreeNode[];
   search: string;
   dir?: string | null;   // for frames: tx / rx / null (broadcast)
@@ -208,6 +214,11 @@ export function deviceLabel(v: Data, lang: string): string {
   return v?.short ? String(v.short) : txt(v?.title, lang) || nameOf(obj(v));
 }
 
+const signalsMeta = (f: Data): string => {
+  const n = Array.isArray(f?.signals) ? f.signals.length : 0;
+  return n ? t("Signals: {n}", { n }) : "";
+};
+
 export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: string, included: Included[] = [],
   busLoads: Map<string, { load: string; note?: string }> = new Map()): TreeNode[] {
   const doc: TreeNode = {
@@ -231,6 +242,7 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
     const bnode: TreeNode = {
       key: pathKey(bp), path: bp, kind: "bus", label: displayName(bus, lang), sub: busLoads.get(pathKey(bp))?.load ?? "",
       subHint: busLoads.get(pathKey(bp))?.note || undefined,
+      ident: typeof bus.bitrate === "number" && bus.bitrate > 0 ? `${bus.bitrate / 1000} kbit/s` : "",
       children: [], search: `${bus.name} ${txt(bus.title, lang)}`.toLowerCase(),
     };
     const labelOf = (name: string | null | undefined) => {
@@ -245,6 +257,7 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
         key: pathKey(fp), path: fp, kind: "frame",
         label: fromOther ? `${labelOf(rf!.sender)} · ${displayName(f, lang)}` : displayName(f, lang),
         sub: f.pgn != null ? `PGN ${hex(f.pgn, 4)}` : frameSub(rf), children: [],
+        meta: signalsMeta(f),
         dir: rf?.device ? rf.direction : null,
         search: [f.name, txt(f.title, lang), txt(f.description, lang), rf?.can_id != null ? hex(rf.can_id) : "",
           rf?.can_id != null ? String(rf.can_id) : "", f.pgn != null ? hex(f.pgn, 4) : ""].join(" ").toLowerCase(),
@@ -272,7 +285,7 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
         dnode.children.push({
           key: `${pathKey(dp)}/received:${pathKey(rf.path)}`, path: rf.path, kind: "frame",
           label: senderLabel ? `${senderLabel} · ${displayName(frame, lang)}` : displayName(frame, lang),
-          sub: frameSub(rf), children: [], dir: "rx", from: senderLabel || rf.sender || "", receiver: d.name,
+          sub: frameSub(rf), meta: signalsMeta(frame), children: [], dir: "rx", from: senderLabel || rf.sender || "", receiver: d.name,
           search: [rf.name, txt(frame.title, lang), rf.sender ?? "", sender?.short ?? "", txt(sender?.title, lang),
             rf.can_id != null ? hex(rf.can_id) : ""].join(" ").toLowerCase(),
         });
@@ -285,7 +298,7 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
         const frame = obj(getAt(data, rf.path));
         dnode.children.push({
           key: `${pathKey(dp)}/sent:${pathKey(rf.path)}`, path: rf.path, kind: "frame",
-          label: `${ownerLabel} · ${displayName(frame, lang)}`, sub: frameSub(rf), children: [], dir: "tx",
+          label: `${ownerLabel} · ${displayName(frame, lang)}`, sub: frameSub(rf), meta: signalsMeta(frame), children: [], dir: "tx",
           to: ownerLabel, sender: d.name,
           search: [rf.name, txt(frame.title, lang), rf.device, ownerLabel, rf.can_id != null ? hex(rf.can_id) : ""]
             .join(" ").toLowerCase(),
@@ -298,13 +311,23 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
           || (frames.get(pathKey(a.path))?.can_id ?? Infinity) - (frames.get(pathKey(b.path))?.can_id ?? Infinity);
       });
       let previous: string | undefined;
-      for (const child of dnode.children.filter((c) => c.kind === "frame")) {
+      let first: TreeNode | undefined;
+      const frameChildren = dnode.children.filter((c) => c.kind === "frame");
+      for (const child of frameChildren) {
         const direction = child.dir === "rx" ? "rx" : "tx";
-        if (direction !== previous) child.frameGroup = direction;
+        if (direction !== previous) {
+          child.frameGroup = direction;
+          first = child;
+          first.groupCount = 0;
+        }
+        first!.groupCount!++;
         previous = direction;
       }
+      dnode.meta = frameChildren.length ? t("Frames: {n}", { n: frameChildren.length }) : "";
       bnode.children.push(dnode);
     });
+    const devices = list(bus.devices).length;
+    bnode.meta = devices ? t("Devices: {n}", { n: devices }) : "";
     out.push(bnode);
   });
   if (included.length) markIncluded(out, included);

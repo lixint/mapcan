@@ -89,6 +89,7 @@ describe("frame ordering (#157)", () => {
       .filter((n) => n.kind === "frame");
     expect(nodes.map((n) => n.path)).toEqual([frames[1].path, frames[0].path, frames[2].path, frames[3].path]);
     expect(nodes.map((n) => n.frameGroup)).toEqual(["tx", undefined, undefined, "rx"]);
+    expect(nodes.map((n) => n.groupCount)).toEqual([3, undefined, undefined, 1]);
   });
 });
 

@@ -30,7 +30,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const park = (page) => page.mouse.move(SIZE.width - 5, SIZE.height / 2);
 
 async function openFrame(page) {
-  await page.getByText("PMP · Pump").click();
+  await page.getByText("Pump", { exact: true }).click();
   await page.getByText("pump_state").first().click();
   await sleep(800);
   await park(page);

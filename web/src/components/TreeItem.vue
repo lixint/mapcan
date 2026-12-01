@@ -6,6 +6,8 @@ import { actions, diagsByNode, lang, store, viewData } from "../store";
 import InlineRename from "./InlineRename.vue";
 import TreeIcon from "./TreeIcon.vue";
 import { N_, t } from "../i18n";
+import { LEVEL_ICONS } from "../levelIcons";
+import type { Level } from "../types";
 
 const props = defineProps<{
   node: TreeNode;
@@ -13,8 +15,15 @@ const props = defineProps<{
   expanded: Set<string>;
   visible: Set<string> | null; // null: no filter
   query: string;
+  /** The frame is in a direction group of its device (the device's row draws the group's header). */
+  group?: DirGroup;
 }>();
 const emit = defineEmits<{ toggle: [key: string] }>();
+
+type DirGroup = "tx" | "rx";
+type Item =
+  | { key: string; header: DirGroup; count: number }
+  | { key: string; node: TreeNode; depth: number; group?: DirGroup };
 
 const DIR_TITLE: Record<string, string> = { tx: N_("TX — sent by the device"), rx: N_("RX — received by the device (command)") };
 
@@ -23,18 +32,86 @@ const kids = computed(() =>
   props.visible ? props.node.children.filter((c) => props.visible!.has(c.key)) : props.node.children,
 );
 const own = computed(() => worst(diagsByNode.value.get(props.node.key)));
-const nested = computed(() => {
-  if (open.value && kids.value.length) return null;
+// The worst message of the nodes under the given keys (themselves and what is below them), or null: a message that
+// is hidden by a closed branch or a collapsed group is shown on the level above, so it is not lost
+function worstUnder(keys: string[], self = true): string | null {
   let lvl: string | null = null;
   for (const [k, ds] of diagsByNode.value) {
-    if (k !== props.node.key && k.startsWith(props.node.key + "/")) {
-      const w = worst(ds);
-      if (w === "error") return "error";
-      if (w === "warning") lvl = "warning";
-    }
+    if (!keys.some((p) => (self && k === p) || k.startsWith(p + "/"))) continue;
+    const w = worst(ds);
+    if (w === "error") return "error";
+    if (w === "warning") lvl = "warning";
   }
   return lvl;
+}
+const nested = computed(() => {
+  if (!(open.value && kids.value.length)) return worstUnder([props.node.key], false);
+  // An open device whose group is collapsed: the messages of the hidden frames
+  const hidden = framesOfGroups(collapsed.value);
+  return hidden.length ? worstUnder(hidden) : null;
 });
+const groupLevel = (g: DirGroup) => (collapsed.value.has(g) ? worstUnder(framesOfGroups(new Set([g]))) as Level | null : null);
+// The icon of the node's own message, or a paler one when the message is deeper in a closed branch
+const level = computed(() => (own.value ?? nested.value) as Level | null);
+
+// Frames of a device are in two groups, "Transmits" and "Receives": a header with a count and a collapse each.
+const collapsed = ref(new Set<DirGroup>());
+function groupsOfKids(): Map<string, DirGroup> {
+  const m = new Map<string, DirGroup>();
+  let cur: DirGroup | undefined;
+  for (const c of props.node.children) {
+    if (c.kind !== "frame") {
+      cur = undefined;
+      continue;
+    }
+    if (c.frameGroup) cur = c.frameGroup;
+    if (cur) m.set(c.key, cur);
+  }
+  return m;
+}
+function framesOfGroups(gs: Set<DirGroup>): string[] {
+  if (!gs.size) return [];
+  const groups = groupsOfKids();
+  return props.node.children.filter((c) => gs.has(groups.get(c.key) as DirGroup)).map((c) => c.key);
+}
+const items = computed<Item[]>(() => {
+  const groups = props.node.kind === "device" ? groupsOfKids() : new Map<string, DirGroup>();
+  const counts = new Map<DirGroup, number>();
+  for (const c of props.node.children) if (c.frameGroup) counts.set(c.frameGroup, c.groupCount ?? 0);
+  const out: Item[] = [];
+  const seen = new Set<DirGroup>();
+  for (const c of kids.value) {
+    const g = groups.get(c.key);
+    if (g && !seen.has(g)) {
+      seen.add(g);
+      out.push({ key: "group:" + g, header: g, count: counts.get(g) ?? 0 });
+    }
+    if (g && props.query === "" && collapsed.value.has(g)) continue;
+    out.push({ key: c.key, node: c, depth: props.depth + 1 + (g ? 1 : 0), group: g });
+  }
+  return out;
+});
+function toggleGroup(g: DirGroup) {
+  const s = new Set(collapsed.value);
+  if (s.has(g)) s.delete(g);
+  else s.add(g);
+  collapsed.value = s;
+}
+// Going to a frame in a collapsed group (from the Validation panel, a link) opens the group
+watch(() => store.selected, (p) => {
+  if (!collapsed.value.size) return;
+  const groups = groupsOfKids();
+  for (const c of props.node.children) {
+    const g = groups.get(c.key);
+    if (g && collapsed.value.has(g) && startsWith(p, c.path)
+      && (store.selectedVia ?? undefined) === c.receiver && (store.selectedSender ?? undefined) === c.sender) toggleGroup(g);
+  }
+});
+
+// Bus, device and frame have a second line: what is inside, instead of an identifier at the edge of the row
+const two = computed(() => ["bus", "device", "frame"].includes(props.node.kind));
+const ident = computed(() => (props.node.kind === "bus" ? props.node.ident : props.node.sub));
+
 // A frame selected through a link is highlighted only in the link, not at its sender (and the other way round)
 const selected = computed(() => samePath(store.selected, props.node.path)
   && (store.selectedVia ?? undefined) === props.node.receiver && (store.selectedSender ?? undefined) === props.node.sender);
@@ -47,7 +124,7 @@ const onPath = computed(() => !selected.value && startsWith(store.selected, prop
 const match = computed(() => props.query !== "" && props.node.search.includes(props.query));
 
 // The tree shows titles for people, not identifiers: a double click edits what is visible.
-// A device is labeled "short · title", each part edited with its own double click; flags and SDO have no title, so the name is edited.
+// A device shows its title, with the abbreviation under it, each part edited with its own double click; flags and SDO have no title, so the name is edited.
 type Part = "name" | "short" | "title";
 const renaming = ref<Part | null>(null);
 const nodeData = computed(() => (viewData.value ? getAt(viewData.value, props.node.path) : null));
@@ -83,36 +160,57 @@ function click(e: MouseEvent) {
 </script>
 
 <template>
-  <li>
-    <div v-if="node.frameGroup" class="muted tree-frame-group" :style="{ paddingLeft: depth * 14 + 6 + 'px' }">
-      {{ node.frameGroup === "rx" ? t("Receives") : t("Transmits") }}
-    </div>
+  <li :class="group ? 'grp-' + group : undefined" :style="group ? { '--rule': (depth - 1) * 14 + 11 + 'px' } : undefined">
     <!-- A link to another device's frame has its own data-key: scrolling to the selected frame goes to the original -->
-    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file }"
+    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file, two }"
          :style="{ paddingLeft: depth * 14 + 6 + 'px' }"
          :data-key="link ? node.key : pathKey(node.path)" @click="click" :title="linkTitle">
-      <span class="twisty" :class="{ hidden: !node.children.length }" @click.stop="emit('toggle', node.key)">
-        {{ open ? "▾" : "▸" }}
+      <span class="twisty" :class="{ hidden: !node.children.length }" role="button" :aria-expanded="open"
+            :aria-label="open ? t('Collapse') : t('Expand')" @click.stop="emit('toggle', node.key)">
+        <svg class="chev" :class="{ open }" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
       </span>
       <TreeIcon :kind="node.kind" :dir="node.dir"
                 :hint="node.kind === 'frame' ? (node.dir ? t(DIR_TITLE[node.dir]) : t('broadcast')) : undefined" />
       <InlineRename v-if="renaming" :path="node.path" :field="renaming" :value="partValue(renaming)"
                     @done="renaming = null" />
-      <span v-else-if="node.kind === 'device' && nodeData?.short" class="tlabel">
-        <span @dblclick.stop="startRename('short')">{{ nodeData.short }}</span> · <span
-          @dblclick.stop="startRename('title')">{{ title || nodeData.name }}</span>
+      <span v-else class="tbody">
+        <span class="tline">
+          <span v-if="node.kind === 'device' && nodeData?.short" class="tlabel"
+                @dblclick.stop="startRename('title')">{{ title || nodeData.name }}</span>
+          <span v-else class="tlabel" @dblclick.stop="startRename(titled ? 'title' : 'name')">{{ node.label }}</span>
+          <svg v-if="link" class="link-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12V8a2 2 0 0 1 2-2h7M9.5 3.5L12 6l-2.5 2.5" /></svg>
+        </span>
+        <span v-if="two" class="tline2">
+          <span v-if="node.kind === 'device' && nodeData?.short" class="mono" @dblclick.stop="startRename('short')">{{ nodeData.short }}</span>
+          <span v-if="ident" class="mono" :title="node.kind === 'bus' ? undefined : node.subHint">{{ ident }}</span>
+          <span v-if="node.meta">{{ node.meta }}</span>
+        </span>
       </span>
-      <span v-else class="tlabel" @dblclick.stop="startRename(titled ? 'title' : 'name')">{{ node.label }}</span>
-      <span v-if="node.sub" class="tsub mono" :title="node.subHint">{{ node.sub }}</span>
-      <span v-if="link" class="tsub link-mark">↪</span>
+      <span v-if="node.sub && (!two || node.kind === 'bus')" class="tsub mono" :title="node.subHint">{{ node.sub }}</span>
       <span v-if="node.fileRoot" class="tsub include-mark"
-            :title="t('From the included file {file}', { file: node.file })">🔗 {{ node.file }}</span>
-      <span v-if="own" class="dot" :class="own" :title="own" />
-      <span v-else-if="nested" class="dot ring" :class="nested" />
+            :title="t('From the included file {file}', { file: node.file })">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1" /></svg>
+        {{ node.file }}
+      </span>
+      <svg v-if="level" class="tbadge" :class="[level, { nested: !own }]" viewBox="0 0 16 16" role="img" :aria-label="level">
+        <title>{{ level }}</title><path :d="LEVEL_ICONS[level]" />
+      </svg>
     </div>
-    <ul v-if="open && kids.length">
-      <TreeItem v-for="c in kids" :key="c.key" :node="c" :depth="depth + 1" :expanded="expanded" :visible="visible"
-                :query="query" @toggle="emit('toggle', $event)" />
+    <ul v-if="open && items.length">
+      <template v-for="it in items" :key="it.key">
+        <li v-if="'header' in it" class="tree-group" :class="it.header" :style="{ paddingLeft: (depth + 1) * 14 + 6 + 'px' }">
+          <button type="button" :aria-expanded="!collapsed.has(it.header)" @click="toggleGroup(it.header)">
+            <svg class="chev" :class="{ open: !collapsed.has(it.header) }" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+            <svg class="dir" viewBox="0 0 16 16" aria-hidden="true"><path :d="it.header === 'tx' ? 'M3 8h10M9 4l4 4-4 4' : 'M13 8H3M7 4L3 8l4 4'" /></svg>
+            <span>{{ it.header === "rx" ? t("Receives") : t("Transmits") }}</span>
+            <span class="gcount">{{ it.count }}</span>
+            <svg v-if="groupLevel(it.header)" class="tbadge nested" :class="groupLevel(it.header)!" viewBox="0 0 16 16" role="img"
+                 :aria-label="groupLevel(it.header)!"><path :d="LEVEL_ICONS[groupLevel(it.header)!]" /></svg>
+          </button>
+        </li>
+        <TreeItem v-else :node="it.node" :depth="it.depth" :group="it.group" :expanded="expanded" :visible="visible"
+                  :query="query" @toggle="emit('toggle', $event)" />
+      </template>
     </ul>
   </li>
 </template>

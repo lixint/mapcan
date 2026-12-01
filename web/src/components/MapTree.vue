@@ -41,6 +41,13 @@ function toggle(key: string) {
 watch(
   () => store.selected,
   async (p) => {
+    // A link to a frame of another device is selected by the path of the original, but the tree stays as it is:
+    // the device the frame is described at does not open (its frames would appear all at once).
+    if (store.selectedVia || store.selectedSender) {
+      await nextTick();
+      document.querySelector(".tree-row.selected")?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     const s = new Set(expanded.value);
     for (let n = 1; n < p.length; n++) s.add(pathKey(p.slice(0, n)));
     expanded.value = s;

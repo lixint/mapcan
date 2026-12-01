@@ -19,7 +19,7 @@ async function select(page: Page, ...labels: string[]): Promise<void> {
     }
     await row.click();
     const twisty = row.locator(".twisty");
-    if (i < labels.length - 1 && (await twisty.isVisible()) && (await twisty.textContent())?.includes("▸")) await twisty.click();
+    if (i < labels.length - 1 && (await twisty.isVisible()) && (await twisty.getAttribute("aria-expanded")) === "false") await twisty.click();
   }
 }
 
@@ -30,7 +30,7 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("a field edited in the form goes to the YAML, is saved, survives a reload and is undone", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state", "pressure");
+    await select(page, "Pump", "pump_state", "pressure");
     await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
 
     const factor = field(page, "Factor (scale)");
@@ -49,7 +49,7 @@ test.describe("a map opened by mapcan serve", () => {
 
     // A reload of the page keeps the server's undo history
     await page.reload();
-    await select(page, "PMP · Pump", "pump_state", "pressure");
+    await select(page, "Pump", "pump_state", "pressure");
     await expect(field(page, "Factor (scale)")).toHaveValue("0.02");
     await page.getByRole("button", { name: "↶" }).click();
     await expect(field(page, "Factor (scale)")).toHaveValue("0.01");
@@ -58,7 +58,7 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("the tree contains traffic and the frame table opens its objects", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP \u00b7 Pump", "pump_state");
+    await select(page, "Pump", "pump_state");
     await expect(tree(page).getByText("pressure", { exact: true })).toHaveCount(0);
     await page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" }).click();
     await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
@@ -66,7 +66,7 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("a new encoding starts with its own fields, and a bit field gets flags", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state", "pressure");
+    await select(page, "Pump", "pump_state", "pressure");
     const encoding = page.getByRole("combobox", { name: "Encoding" });
     await expect(field(page, "Factor (scale)")).toHaveValue("0.01");
 
@@ -89,7 +89,7 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("the bit layout adds signals on purpose only, and dims the others around the selected one", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state");
+    await select(page, "Pump", "pump_state");
     const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
     const yamlText = async () => {
       await page.getByRole("button", { name: "YAML", exact: true }).click();
@@ -125,7 +125,7 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("the first click on a signal in the layout selects it, only the selected one is moved", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state");
+    await select(page, "Pump", "pump_state");
     const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
     const drag = async (from: number, to: number) => {
       await cell(from).hover();
@@ -146,7 +146,7 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("Esc in a signal goes back to its frame, a field being typed in is written first", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state", "pressure");
+    await select(page, "Pump", "pump_state", "pressure");
     await field(page, "Identifier").fill("pressure_new");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("heading", { name: /^Frame pump_state/ })).toBeVisible();
@@ -158,7 +158,7 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("a name typed in the form goes to its own signal when another one is clicked in the layout", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state", "pressure");
+    await select(page, "Pump", "pump_state", "pressure");
     const name = field(page, "Identifier");
     await name.fill("pressure_new");
     await page.locator('.bg-cell[title="bit 32"]').click();
@@ -171,7 +171,7 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("the multiplexing of a frame is set in the frame: its selector among its signals (#149)", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state");
+    await select(page, "Pump", "pump_state");
     const selector = page.getByRole("combobox", { name: /Selector \(mux\)/ });
     await expect(selector).toHaveValue("");
     // Only what has a value table: the enum and the field of the bit field, not the numbers
@@ -198,7 +198,7 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("flags of a bit field move by dragging in the layout and together from the table (#150)", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "PMP · Pump", "pump_state", "alarms");
+    await select(page, "Pump", "pump_state", "alarms");
     const yaml = async () => {
       await page.getByRole("button", { name: "YAML", exact: true }).click();
       const text = await page.locator(".yaml-editor textarea").inputValue();
@@ -261,7 +261,7 @@ test.describe("a map with a table of value_tables in an included file", () => {
 
   test("a signal shows the values of its named table, which opens in the YAML tab (#143)", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await select(page, "CAB · Cab controller", "Cab controls", "PTO request");
+    await select(page, "Cab controller", "Cab controls", "PTO request");
     const card = page.locator("section.card", { hasText: "Values from table “switch_states”" });
     await expect(card).toBeVisible();
     // The values come from powertrain.yaml, read-only
@@ -298,6 +298,23 @@ test.describe("the start screen", () => {
     await expect(message).toBeVisible();
     await message.click();
     await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
+  });
+
+  test("a message of a collapsed frame group moves to the group, and then to the device", async ({ page, editor }) => {
+    const broken = readFileSync(join(repo, "examples", "minimal.yaml"), "utf8").replace("factor: 0.01\n", "factor: 0,01\n");
+    writeFileSync(join(editor.dir, "broken.yaml"), broken);
+    await page.goto(editor.url);
+    await page.getByRole("button", { name: "Open…" }).click();
+    await page.getByText("broken.yaml").dblclick();
+    await expect(page.locator(".diag-panel li.error").first()).toBeVisible();
+    const device = tree(page).locator(".tree-row", { hasText: "Pump" }).first();
+    await expect(device.locator(".tbadge.error.nested")).toBeVisible();       // the device is closed: the frame's message is on it
+    await device.click();
+    const group = tree(page).locator(".tree-group.tx");
+    await expect(group.locator(".tbadge")).toHaveCount(0);                    // the frame is visible with its own icon
+    await group.getByRole("button").click();                                    // collapse the group
+    await expect(group.locator(".tbadge.error")).toBeVisible();               // the message moved to the group
+    await expect(device.locator(".tbadge.error.nested")).toBeVisible();       // and to the device
   });
 
   test("a DBC file is imported as a map next to it (#128)", async ({ page, editor }) => {

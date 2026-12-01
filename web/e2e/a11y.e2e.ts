@@ -33,7 +33,7 @@ test.describe("a map", () => {
     await check(page, "document");
     const tree = page.locator("aside");
     // A click selects a frame (#146); its objects are in the frame's table, not in the tree
-    for (const label of ["PMP · Pump", "pump_state"]) await tree.getByText(label).first().click();
+    for (const label of ["Pump", "pump_state"]) await tree.getByText(label).first().click();
     await page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" }).first().click();
     await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
     await check(page, "signal");
