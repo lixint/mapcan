@@ -264,6 +264,74 @@ input[readonly], textarea[readonly] { background: var(--bg); }
 .frame-route { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
 .frame-route a { cursor: pointer; color: var(--accent); }
 .frame-route a:hover { text-decoration: underline; }
+
+/* ------------------------------------------------------------------ the frame workspace */
+/* A frame, a signal or a flag: the bit map and the signals on the left, the form of the selected node (an inspector with
+   a Frame / Signal switch) on the right; selecting a signal does not move the page */
+.node-editor.workspace { max-width: 1280px; }
+.ne-plain { display: contents; }
+.ne-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
+.ne-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ne-side { position: sticky; top: 0; min-width: 0; max-height: calc(100vh - 110px); overflow-y: auto; }
+@media (max-width: 1000px) {
+  .ne-split { grid-template-columns: 1fr; }
+  .ne-side { position: static; max-height: none; }
+}
+.ne-head .i, .insp .i, .cap .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ne-actions .icon { padding: 4px 6px; }
+table.list tr.sel td { background: var(--accent-soft); }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+/* The capsule over the heading: bus, sender (green) and receivers (amber, a menu) */
+.cap-wrap { position: relative; width: fit-content; margin-bottom: 8px; }
+.cap { display: inline-flex; align-items: stretch; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 12px; overflow: hidden; }
+.cap-seg { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; cursor: pointer; color: inherit; }
+.cap-seg + .cap-seg { border-left: 1px solid var(--line); }
+button.cap-seg { border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; }
+.cap-seg:hover:not(.plain) { background: var(--hover); }
+.cap-seg.plain { cursor: default; }
+.cap-seg .u { color: var(--muted); }
+.cap-seg.tx { background: color-mix(in srgb, var(--ok) 14%, var(--panel)); color: var(--ok); font-weight: 600; }
+.cap-seg.rx, button.cap-seg.rx { background: color-mix(in srgb, var(--warning) 14%, var(--panel)); color: var(--warning); font-weight: 600; }
+.cap-seg.tx:hover:not(.plain), button.cap-seg.rx:hover:not(:disabled) { background: color-mix(in srgb, currentColor 20%, var(--panel)); }
+.cap .chev { width: 12px; height: 12px; }
+.cap-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 240px; max-height: 320px; overflow-y: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); padding: 4px; }
+.cap-menu h6 { margin: 4px 10px 2px; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.cap-menu h6.cap-add { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.cap-item { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 6px; }
+.cap-item:hover { background: var(--hover); }
+.cap-item a { flex: 1; cursor: pointer; }
+.cap-item .icon { border: 0; background: none; padding: 2px 4px; }
+.cap-item.add { cursor: pointer; color: var(--accent); }
+.cap-empty { margin: 4px 10px; }
+
+/* The inspector: a tab per node (the frame, its signal, the flag), the sections fold like an accordion */
+.card.insp { padding: 8px 14px 12px; }
+.insp-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line-strong); margin-bottom: 4px; }
+.insp-tabs button { display: inline-flex; align-items: center; gap: 4px; min-width: 0; border: 0; border-radius: 6px 6px 0 0; background: none; padding: 6px 10px;
+  margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); white-space: nowrap; }
+.insp-tabs button .muted { overflow: hidden; text-overflow: ellipsis; }
+.insp-tabs button.on { color: var(--fg); font-weight: 600; border-bottom-color: var(--accent); }
+.insp-tabs button:disabled { opacity: 0.5; cursor: default; }
+.insp-tabs .swatch { margin-right: 2px; flex: none; }
+.insp .form-row { grid-template-columns: 1fr; gap: 0; padding: 0; border-top: 1px solid var(--line); }
+.insp .form-row:first-child { border-top: 0; }
+.insp .form-section { padding: 0; font-size: 13px; letter-spacing: 0; text-transform: none; color: var(--fg); }
+.sec-toggle { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 9px 4px; text-align: left; border-radius: 6px; font-weight: 600; }
+.sec-toggle:hover:not(:disabled) { background: var(--hover); }
+.sec-toggle .i { width: 12px; height: 12px; color: var(--muted); transition: transform 0.12s; }
+.sec-toggle[aria-expanded="true"] .i { transform: rotate(90deg); }
+.sec-toggle .nm { min-width: 96px; }
+.sec-toggle .sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-weight: 400; }
+.insp .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 2px 4px 14px; }
+.insp .form-grid > .field { grid-column: 1 / -1; }
+.insp .form-grid > .field.half, .insp .form-grid > .field.bool { grid-column: span 1; }
+.insp .form-grid.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.insp .req-note { margin: 8px 4px 0; }
+.insp-foot { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 10px; margin-top: 8px; border-top: 1px solid var(--line); }
+.insp-foot .danger { margin-left: auto; color: var(--error); }
+@media (prefers-reduced-motion: reduce) { .sec-toggle .i { transition: none; } }
 .banner.error { background: var(--error-soft); border-color: var(--error); }
 .banner.warning { background: var(--warning-soft); border-color: var(--warning); }
 .banner.info { background: var(--info-soft); border-color: var(--info); }

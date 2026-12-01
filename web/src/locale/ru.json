@@ -457,5 +457,11 @@
   "signed": "со знаком",
   "Bit field": "Битовое поле",
   "Flag {name}": "Флаг {name}",
-  "Click a signal to select it. Switch to Grid to move or resize.": "Нажмите на сигнал, чтобы выбрать его. Чтобы сдвинуть или изменить длину, переключитесь на «Сетку»."
+  "Click a signal to select it. Switch to Grid to move or resize.": "Нажмите на сигнал, чтобы выбрать его. Чтобы сдвинуть или изменить длину, переключитесь на «Сетку».",
+  "{n} receivers": "получателей: {n}",
+  "no receivers": "нет получателей",
+  "Receives this frame": "Принимают этот кадр",
+  "Add receiver": "Добавить получателя",
+  "Copy path": "Скопировать путь",
+  "Color": "Цвет"
 }

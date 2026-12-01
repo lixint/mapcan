@@ -24,6 +24,11 @@ async function select(page: Page, ...labels: string[]): Promise<void> {
 }
 
 const field = (page: Page, label: string) => page.getByRole("textbox", { name: label });
+// The sections of the inspector fold like an accordion: one is open, the others show a summary
+async function openSection(page: Page, name: string): Promise<void> {
+  const toggle = page.locator(".sec-toggle").filter({ hasText: name });
+  if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+}
 
 test.describe("a map opened by mapcan serve", () => {
   test.use({ files: { "minimal.yaml": "examples/minimal.yaml" }, open: "minimal.yaml" });
@@ -31,8 +36,9 @@ test.describe("a map opened by mapcan serve", () => {
   test("a field edited in the form goes to the YAML, is saved, survives a reload and is undone", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state", "pressure");
-    await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Object pressure" })).toBeVisible();
 
+    await openSection(page, "Value");
     const factor = field(page, "Factor (scale)");
     await expect(factor).toHaveValue("0.01");
     await factor.fill("0.02");
@@ -50,6 +56,7 @@ test.describe("a map opened by mapcan serve", () => {
     // A reload of the page keeps the server's undo history
     await page.reload();
     await select(page, "Pump", "pump_state", "pressure");
+    await openSection(page, "Value");
     await expect(field(page, "Factor (scale)")).toHaveValue("0.02");
     await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
     await expect(field(page, "Factor (scale)")).toHaveValue("0.01");
@@ -61,16 +68,18 @@ test.describe("a map opened by mapcan serve", () => {
     await select(page, "Pump", "pump_state");
     await expect(tree(page).getByText("pressure", { exact: true })).toHaveCount(0);
     await page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" }).click();
-    await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Object pressure" })).toBeVisible();
   });
 
   test("a new encoding starts with its own fields, and a bit field gets flags", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state", "pressure");
     const encoding = page.getByRole("combobox", { name: "Encoding" });
+    await openSection(page, "Value");
     await expect(field(page, "Factor (scale)")).toHaveValue("0.01");
 
     // number → enum: factor, unit and range go with the former encoding
+    await openSection(page, "General");
     await encoding.selectOption("enum");
     await expect(field(page, "Factor (scale)")).toHaveCount(0);
     await expect(page.getByLabel("Unit", { exact: true })).toHaveCount(0);
@@ -108,7 +117,7 @@ test.describe("a map opened by mapcan serve", () => {
     await page.mouse.down();
     await cell(62).hover();
     await page.mouse.up();
-    await expect(page.getByRole("heading", { name: /^Object object/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^Object object/ })).toBeVisible();
     await select(page, "pump_state");
     await cell(60).dblclick();
     await expect.poll(async () => signals(await yamlText())).toBe(before + 2);
@@ -136,7 +145,7 @@ test.describe("a map opened by mapcan serve", () => {
     };
     // temperature (byte 4) not selected: the drag only selects it
     await drag(33, 34);
-    await expect(page.getByRole("heading", { name: /temperature/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /temperature/ })).toBeVisible();
     await expect(cell(32)).toHaveClass(/\bselected\b/);
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
     // selected: the same drag moves it by a bit
@@ -163,16 +172,46 @@ test.describe("a map opened by mapcan serve", () => {
     const name = field(page, "Identifier");
     await name.fill("pressure_new");
     await page.locator('.bg-cell[title="bit 32"]').click();
-    await expect(page.getByRole("heading", { name: /temperature/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /temperature/ })).toBeVisible();
     await page.getByRole("button", { name: "YAML", exact: true }).click();
     const yaml = page.locator(".yaml-editor textarea");
     await expect(yaml).toHaveValue(/- name: pressure_new\b/);
     await expect(yaml).toHaveValue(/- name: temperature\b/);
   });
 
+  test("selecting a signal keeps the layout in place: the inspector switches from the frame to the signal and back", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Pump", "pump_state");
+    const frameTab = page.getByRole("tab", { name: /^Frame pump_state/ });
+    const signalTab = page.getByRole("tab", { name: /^(Signal|Object)/ });
+    await expect(frameTab).toHaveAttribute("aria-selected", "true");
+    await expect(signalTab).toBeDisabled();
+    // The heading and the capsule stay with the frame while one of its signals is edited
+    await page.locator('.bg-cell[title="bit 16"]').click();
+    await expect(signalTab).toHaveAttribute("aria-selected", "true");
+    await expect(signalTab).toContainText("pressure");
+    await expect(page.getByRole("heading", { name: /^Frame pump_state/ })).toBeVisible();
+    await expect(page.locator(".bitgrid")).toBeVisible();
+    await expect(page.locator(".sec-toggle").filter({ hasText: "Position" })).toBeVisible();
+    await frameTab.click();
+    await expect(frameTab).toHaveAttribute("aria-selected", "true");
+    await expect(signalTab).toBeDisabled();
+  });
+
+  test("the capsule over the frame names its bus and sender, and its receivers open as a list", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Pump", "pump_state");
+    await expect(page.locator(".cap .cap-seg.tx")).toBeVisible();
+    await page.locator(".cap-seg.rx").click();
+    await expect(page.locator(".cap-menu")).toContainText("Receives this frame");
+    await page.keyboard.press("Escape");
+    await expect(page.locator(".cap-menu")).toHaveCount(0);
+  });
+
   test("the multiplexing of a frame is set in the frame: its selector among its signals (#149)", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state");
+    await openSection(page, "Multiplexing");
     const selector = page.getByRole("combobox", { name: /Selector \(mux\)/ });
     await expect(selector).toHaveValue("");
     // Only what has a value table: the enum and the field of the bit field, not the numbers
@@ -182,6 +221,7 @@ test.describe("a map opened by mapcan serve", () => {
     // The selector is not chosen in the signal form any more; a switched signal names its selector values there
     await select(page, "pump_state", "pressure");
     await expect(page.getByRole("checkbox", { name: /mux selector/ })).toHaveCount(0);
+    await openSection(page, "Multiplexing");
     const mux = field(page, "mux (selector values)");
     await mux.fill("1");
     await mux.press("Enter");
@@ -191,6 +231,7 @@ test.describe("a map opened by mapcan serve", () => {
 
     // Off: after a question, the selector values of the signals go too
     await select(page, "pump_state");
+    await openSection(page, "Multiplexing");
     await selector.selectOption("");
     await page.getByRole("button", { name: "Turn off" }).click();
     await page.getByRole("button", { name: "YAML", exact: true }).click();
@@ -214,7 +255,7 @@ test.describe("a map opened by mapcan serve", () => {
     // In the layout (alarms is byte 1): a click selects a flag, a drag moves the selected one
     const cell = (bit: number) => page.locator(`.bg-cell[title="bit ${bit}"]`);
     await cell(9).click();
-    await expect(page.getByRole("heading", { name: /^Flag overheat/ })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^Flag overheat/ })).toBeVisible();
     await cell(9).hover();
     await page.mouse.down();
     await cell(12).hover();
@@ -309,7 +350,7 @@ test.describe("the start screen", () => {
     const message = page.locator(".diag-panel li.error").filter({ hasText: "number-comma" });
     await expect(message).toBeVisible();
     await message.click();
-    await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Object pressure" })).toBeVisible();
   });
 
   test("a message of a collapsed frame group moves to the group, and then to the device", async ({ page, editor }) => {
