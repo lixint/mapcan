@@ -357,7 +357,8 @@ test.describe("a map with a table of value_tables in an included file", () => {
     await expect(card).toContainText("used by signals and flags: 3");
     await card.getByRole("button", { name: "Open in YAML" }).click();
     await expect(page.locator(".gutter .in-node, textarea").first()).toBeVisible();
-    await expect(page.getByText("powertrain.yaml").first()).toBeVisible();
+    // The YAML tab opens on the included file: it is the selected one in the file picker
+    await expect(page.getByRole("combobox").filter({ has: page.locator('option[value="powertrain.yaml"]') })).toHaveValue("powertrain.yaml");
   });
 });
 
