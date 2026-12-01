@@ -463,5 +463,10 @@
   "Receives this frame": "Принимают этот кадр",
   "Add receiver": "Добавить получателя",
   "Copy path": "Скопировать путь",
-  "Color": "Цвет"
+  "Color": "Цвет",
+  "Exchange": "Обмен",
+  "Peer": "С кем",
+  "to": "для",
+  "from": "от",
+  "Overview": "Обзор"
 }

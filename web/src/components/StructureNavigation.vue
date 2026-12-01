@@ -47,11 +47,11 @@ async function add() {
 </script>
 
 <template>
-  <!-- Tabs as in Windows: Properties on the left, then "+" and the structures on the right; the active tab joins the card below -->
+  <!-- Tabs: Overview on the left, then "+" and the structures on the right; the active tab is underlined -->
   <div class="structure-nav">
     <nav class="structure-tabs" role="tablist" :aria-label="t('Structures')">
       <span class="tab" :class="{ active: !active }">
-        <button class="tab-label" role="tab" :aria-selected="!active" @click="emit('select', '')">{{ t("Properties") }}</button>
+        <button class="tab-label" role="tab" :aria-selected="!active" @click="emit('select', '')">{{ t("Overview") }}</button>
       </span>
       <span class="spacer" />
       <button v-if="!readonly" class="tab-add" :class="{ active: adding }" :aria-label="t('Add structure')"

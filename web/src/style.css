@@ -332,6 +332,23 @@ button.cap-seg { border: 0; border-left: 1px solid var(--line); border-radius: 0
 .insp-foot { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 10px; margin-top: 8px; border-top: 1px solid var(--line); }
 .insp-foot .danger { margin-left: auto; color: var(--error); }
 @media (prefers-reduced-motion: reduce) { .sec-toggle .i { transition: none; } }
+
+/* A device or a bus: the exchange as one table with a green Transmits group and an amber Receives group */
+.cap-seg.plain { cursor: default; }
+.insp-title { padding: 6px 4px 8px; font-weight: 600; border-bottom: 1px solid var(--line-strong); margin-bottom: 4px; }
+table.exchange tr.grp td { padding: 12px 6px 4px; font-weight: 600; border-bottom: 1px solid var(--line); }
+table.exchange tr.grp:first-child td, table.exchange thead + tbody tr.grp:first-child td { padding-top: 6px; }
+table.exchange tr.grp .gi { display: inline-flex; align-items: center; gap: 8px; }
+table.exchange tr.grp.tx .gi { color: var(--ok); }
+table.exchange tr.grp.rx .gi { color: var(--warning); }
+table.exchange tr.grp .muted { font-weight: 400; }
+table.exchange tr.none td { padding: 8px 6px; }
+.dir { display: inline-flex; vertical-align: -2px; }
+.dir.tx { color: var(--ok); }
+.dir.rx { color: var(--warning); }
+.dir .i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.exchange .icon .i, table.list .icon .i { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+table.exchange .icon, table.list td.act .icon { border: 0; background: none; padding: 2px 5px; }
 .banner.error { background: var(--error-soft); border-color: var(--error); }
 .banner.warning { background: var(--warning-soft); border-color: var(--warning); }
 .banner.info { background: var(--info-soft); border-color: var(--info); }
@@ -851,15 +868,14 @@ h2 .renamable.secondary { color: var(--muted); }
 .suggest-list button.current { background: var(--accent-soft); font-weight: 600; }
 
 /* Structures belong to a bus or device; the tree remains focused on traffic. */
-/* Structure tabs of a bus or a device, drawn as Windows tabs: no outlines, the active tab is of the panel's color and
-   joins the card below it (the editor's gap is taken back, the tab covers the card's top border) */
-.structure-nav { position: relative; z-index: 1; margin-bottom: -12px; }
-.structure-tabs { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 2px; padding: 0 8px; }
+/* Structure tabs of a bus or a device: Overview, then "+" and the structures; the active one is underlined */
+.structure-nav { position: relative; z-index: 1; }
+.structure-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 0; border-bottom: 1px solid var(--line-strong); }
 .structure-tabs .spacer { flex: 1; min-width: 12px; }
-.structure-tabs .tab { display: inline-flex; align-items: center; flex: none; border: 1px solid transparent; border-bottom: none;
-  border-radius: 8px 8px 0 0; margin-bottom: -1px; }
+.structure-tabs .tab { display: inline-flex; align-items: center; flex: none; border: 0; border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0; margin-bottom: -1px; color: var(--muted); }
 .structure-tabs .tab:hover:not(.active) { background: var(--hover); }
-.structure-tabs .tab.active { background: var(--panel); border-color: var(--line); }
+.structure-tabs .tab.active { border-bottom-color: var(--accent); color: var(--fg); }
 .structure-tabs .tab button { border: none; background: none; border-radius: 6px; }
 .structure-tabs .tab-label { padding: 7px 14px; white-space: nowrap; }
 .structure-tabs .tab.active .tab-label { font-weight: 600; }

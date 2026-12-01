@@ -208,6 +208,19 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(page.locator(".cap-menu")).toHaveCount(0);
   });
 
+  test("a device shows its exchange as one list under a capsule, with its form as an inspector", async ({ page, editor }) => {
+    await openEditor(page, editor);
+    await select(page, "Pump");
+    await expect(page.locator(".cap")).toContainText("Transmits");
+    const table = page.locator("table.exchange");
+    await expect(table.locator("tr.grp.tx")).toContainText("Transmits");
+    await expect(table.locator("tr.grp.rx")).toContainText("Receives");
+    await expect(page.locator(".card.insp .insp-title")).toHaveText("Properties");
+    // The frame opens from its row
+    await table.locator("tr.clickable").first().click();
+    await expect(page.getByRole("heading", { name: /^Frame pump_state/ })).toBeVisible();
+  });
+
   test("the multiplexing of a frame is set in the frame: its selector among its signals (#149)", async ({ page, editor }) => {
     await openEditor(page, editor);
     await select(page, "Pump", "pump_state");
