@@ -5,10 +5,11 @@ import { actions, exportLang, lang, store } from "../store";
 import { docLanguages, N_, t } from "../i18n";
 import { DOCS_URL, issueUrl, releaseUrl } from "../links";
 import BrandMark from "./BrandMark.vue";
+import Icon from "./Icon.vue";
 
 const emit = defineEmits<{ preview: [fmt: "html" | "pdf" | "md"]; diff: [] }>();
 
-type Menu = "file" | "export" | "git";
+type Menu = "file" | "export" | "git" | "save" | "user" | "more";
 const menu = ref<Menu | null>(null);
 const theme = ref<string>(localStorage.getItem("mapcan-theme") ?? "auto");
 const hasMap = computed(() => !!store.state);
@@ -24,12 +25,12 @@ function applyTheme() {
     /* storage is not available */
   }
 }
-function cycleTheme() {
-  theme.value = theme.value === "auto" ? "light" : theme.value === "light" ? "dark" : "auto";
+function setTheme(v: string) {
+  theme.value = v;
   applyTheme();
 }
 applyTheme();
-const THEME_NAMES: Record<string, string> = { auto: N_("system"), light: N_("light"), dark: N_("dark") };
+const THEMES: Array<[string, string, string]> = [["auto", N_("System"), "auto"], ["light", N_("Light"), "sun"], ["dark", N_("Dark"), "moon"]];
 
 // Export: one row per format. Documents open in the preview (the PDF template is chosen there),
 // ↓ on the right downloads right away; the other formats are only downloaded.
@@ -102,16 +103,18 @@ onBeforeUnmount(() => {
 
 <template>
   <header class="topbar">
-    <div class="brand" :title="`mapcan ${store.meta?.version ?? ''}`">
-      <BrandMark />
-      <a v-if="store.meta?.version" class="version mono" :href="releaseUrl(store.meta.version)" target="_blank"
-         rel="noopener" :title="t('What is new in mapcan {version} (GitHub)', { version: store.meta.version })"
-      >v{{ store.meta.version }}</a>
-    </div>
-
+    <div class="tb-left">
+    <!-- The file menu is behind the logo: the version, new, open, recent, save as, close -->
     <div class="menu">
-      <button @click.stop="toggle('file')">{{ t("File ▾") }}</button>
+      <button class="brandbtn" :title="`mapcan ${store.meta?.version ?? ''}`" :aria-label="t('File menu')" aria-haspopup="menu"
+              :aria-expanded="menu === 'file'" @click.stop="toggle('file')">
+        <BrandMark />
+        <Icon name="chev" class="chev" />
+      </button>
       <div v-if="menu === 'file'" class="dropdown left" @click="menu = null">
+        <a v-if="store.meta?.version" class="dd-ver mono" :href="releaseUrl(store.meta.version)" target="_blank" rel="noopener"
+           :title="t('What is new in mapcan {version} (GitHub)', { version: store.meta.version })">mapcan v{{ store.meta.version }}</a>
+        <div class="dd-sep" />
         <button :disabled="store.meta?.readonly" @click="store.dialog = 'new'">{{ t("New map…") }}</button>
         <button @click="store.dialog = 'open'">{{ t("Open…") }} <kbd>Ctrl+O</kbd></button>
         <button :disabled="store.meta?.readonly" @click="store.dialog = 'import'">{{ t("Import DBC…") }}</button>
@@ -124,40 +127,41 @@ onBeforeUnmount(() => {
         <button :disabled="!hasMap || !store.state?.dirty || store.state?.readonly" @click="actions.save()">{{ t("Save") }} <kbd>Ctrl+S</kbd></button>
         <button :disabled="!hasMap || store.meta?.readonly" @click="store.dialog = 'saveas'">{{ t("Save as…") }} <kbd>Ctrl+Shift+S</kbd></button>
         <button :disabled="!hasMap" @click="actions.closeFile()">{{ t("Close map") }}</button>
-        <div class="dd-sep" />
-        <a :href="DOCS_URL" target="_blank" rel="noopener">{{ t("Documentation") }}</a>
-        <a :href="issueUrl(store.meta)" target="_blank" rel="noopener"
-           :title="t('A new issue on GitHub with the versions of mapcan, the system and the browser; the map is not sent')">
-          {{ t("Report an issue") }}</a>
       </div>
     </div>
 
-    <div v-if="hasMap" class="file" :title="store.state?.path">
-      <span class="mono">{{ store.state?.file }}</span>
-      <span v-if="store.state?.dirty" class="dirty" :title="t('You have unsaved changes')">●</span>
-      <span v-if="store.state?.readonly" class="badge">{{ t("view only") }}</span>
-      <button class="icon" :class="{ attention: store.fileChangedBanner }" :disabled="store.busy"
-              :title="t('Refresh: reload the file from disk')" @click="actions.reload()">⟳</button>
+      <template v-if="hasMap">
+      <span class="vsep opt-hist" />
+      <span class="ibgroup opt-hist">
+        <button class="ib" :title="t('Undo (Ctrl+Z)')" :aria-label="t('Undo (Ctrl+Z)')" :disabled="!store.state?.can_undo || store.busy"
+                @click="actions.undo"><Icon name="undo" /></button>
+        <button class="ib" :title="t('Redo (Ctrl+Y)')" :aria-label="t('Redo (Ctrl+Y)')" :disabled="!store.state?.can_redo || store.busy"
+                @click="actions.redo"><Icon name="redo" /></button>
+      </span>
+
+      </template>
     </div>
-    <span v-if="!store.online" class="badge warning" :title="t('Can\'t reach the mapcan server')">{{ t("offline") }}</span>
 
-    <nav v-if="hasMap" class="tabs">
-      <button :class="{ active: store.tab === 'editor' }" :disabled="!store.state?.data" @click="actions.setTab('editor')">{{ t("Editor") }}</button>
-      <button :class="{ active: store.tab === 'yaml' }" @click="actions.setTab('yaml')">YAML</button>
-    </nav>
+    <!-- The file and its repository in one pill in the middle -->
+    <div class="tb-center">
+      <div v-if="hasMap" class="docpill">
+        <Icon name="file" class="fileic" />
+        <span class="mono nm" :title="store.state?.path">{{ store.state?.file }}</span>
+        <span v-if="store.state?.readonly" class="state"><Icon name="eye" class="tiny" /> {{ t("view only") }}</span>
+        <span v-else-if="store.state?.dirty" class="state unsaved" :title="t('You have unsaved changes')">{{ t("Not saved") }}</span>
+      <span v-if="!store.online" class="tag warn" :title="t('Can\'t reach the mapcan server')">{{ t("offline") }}</span>
 
-    <span class="spacer" />
-
-    <template v-if="hasMap">
-      <button class="icon" :title="t('Undo (Ctrl+Z)')" :disabled="!store.state?.can_undo || store.busy" @click="actions.undo">↶</button>
-      <button class="icon" :title="t('Redo (Ctrl+Y)')" :disabled="!store.state?.can_redo || store.busy" @click="actions.redo">↷</button>
+        <span class="vsep" />
       <!-- Git: comparing versions of the map and working with the repository -->
-      <div class="menu">
-        <button :title="git?.available ? t(FILE_STATE[git.file ?? 'clean'])
+      <div class="menu opt-git">
+        <button class="pill" :title="git?.available ? t(FILE_STATE[git.file ?? 'clean'])
                   : git?.reason === 'no-repo' ? t('The map folder is not in a git repository') : ''"
                 @click.stop="toggle('git')">
-          Git<span v-if="gitPending" class="git-dot">●</span><span v-if="git?.ahead" class="git-count">↑{{ git.ahead }}</span><span
-            v-if="git?.behind" class="git-count">↓{{ git.behind }}</span> ▾
+          <Icon name="branch" />
+          <span class="mono git-name">{{ git?.available && git.branch ? git.branch : "Git" }}</span>
+          <Icon v-if="gitPending" name="pencil" class="tiny pending" />
+          <span v-if="git?.ahead" class="cnt"><Icon name="up" class="tiny" />{{ git.ahead }}</span>
+          <span v-if="git?.behind" class="cnt"><Icon name="down" class="tiny" />{{ git.behind }}</span>
         </button>
         <div v-if="menu === 'git'" class="dropdown git-menu">
           <button @click="menu = null; emit('diff')">{{ t("Compare versions…") }}</button>
@@ -211,8 +215,23 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <div class="menu">
-        <button @click.stop="toggle('export')">{{ t("Export ▾") }}</button>
+      <button class="ib opt-refresh" :class="{ attention: store.fileChangedBanner }" :disabled="store.busy"
+              :title="t('Refresh: reload the file from disk')" :aria-label="t('Refresh: reload the file from disk')"
+              @click="actions.reload()"><Icon name="refresh" /></button>
+      </div>
+    </div>
+
+    <div class="tb-right">
+      <template v-if="hasMap">
+      <div class="seg opt-seg" role="group">
+        <button :aria-pressed="store.tab === 'editor'" :disabled="!store.state?.data" @click="actions.setTab('editor')">{{ t("Editor") }}</button>
+        <button :aria-pressed="store.tab === 'yaml'" @click="actions.setTab('yaml')">YAML</button>
+      </div>
+
+      <div class="menu opt-export">
+        <button class="ob" :title="t('Export')" @click.stop="toggle('export')">
+          <Icon name="export" /><span class="exp-label">{{ t("Export") }}</span><Icon name="chev" class="chev" />
+        </button>
         <div v-if="menu === 'export'" class="dropdown export-menu" @click="menu = null">
           <template v-for="[title, items] in ([[t('Documents'), DOCUMENTS], [t('For developers'), DEV]] as const)" :key="title">
             <div class="dd-title">{{ title }}</div>
@@ -233,19 +252,71 @@ onBeforeUnmount(() => {
         </div>
       </div>
 
-      <button class="primary"
-              :title="store.state?.dirty_files?.length
-                ? t('Save (Ctrl+S): also {files}', { files: store.state.dirty_files.join(', ') }) : t('Save (Ctrl+S)')"
-              :disabled="!store.state?.dirty || store.state?.readonly || store.busy"
-              @click="actions.save()">{{ t("Save") }}</button>
-    </template>
+      <!-- Save with a second action: save as, close -->
+      <span class="split" :class="{ clean: !store.state?.dirty }">
+        <button class="primary save"
+                :title="store.state?.dirty_files?.length
+                  ? t('Save (Ctrl+S): also {files}', { files: store.state.dirty_files.join(', ') }) : t('Save (Ctrl+S)')"
+                :disabled="!store.state?.dirty || store.state?.readonly || store.busy"
+                @click="actions.save()"><Icon name="save" /><span class="save-label">{{ t("Save") }}</span></button>
+        <span class="menu">
+          <button class="primary dd" :title="t('Save as…')" :aria-label="t('More saving options')" aria-haspopup="menu" @click.stop="toggle('save')">
+            <Icon name="chev" />
+          </button>
+          <div v-if="menu === 'save'" class="dropdown" @click="menu = null">
+            <button :disabled="store.meta?.readonly" @click="store.dialog = 'saveas'">{{ t("Save as…") }} <kbd>Ctrl+Shift+S</kbd></button>
+            <button @click="actions.closeFile()">{{ t("Close map") }}</button>
+          </div>
+        </span>
+      </span>
+      </template>
+    <!-- Profile and theme, documentation and a report -->
+    <div class="menu opt-user">
+      <button class="avatar-btn" :class="{ empty: !store.meta?.user.name }"
+              :title="store.meta?.user.name ? t('Profile: {name}', { name: store.meta.user.name + (store.meta.user.github ? ' (@' + store.meta.user.github + ')' : '') }) : t('Fill in your author profile')"
+              :aria-label="t('Profile')" aria-haspopup="menu" @click.stop="toggle('user')">
+        <span class="avatar">{{ initials }}</span><Icon name="chev" class="chev" />
+      </button>
+      <div v-if="menu === 'user'" class="dropdown user-menu" @click="menu = null">
+        <button class="who" @click="store.dialog = 'profile'">
+          <span class="avatar big">{{ initials }}</span>
+          <span class="who-text">
+            <b>{{ store.meta?.user.name || t("Profile") }}</b>
+            <span class="muted">{{ store.meta?.user.name ? (store.meta.user.github ? "@" + store.meta.user.github : t("Author profile")) : t("Fill in your author profile") }}</span>
+          </span>
+        </button>
+        <div class="dd-sep" />
+        <div class="dd-title">{{ t("Theme") }}</div>
+        <button v-for="[v, label, icon] in THEMES" :key="v" class="dd-icon radio" :class="{ on: theme === v }" role="menuitemradio"
+                :aria-checked="theme === v" @click.stop="setTheme(v)">
+          <Icon :name="theme === v ? 'check' : icon" />{{ t(label) }}
+        </button>
+        <div class="dd-sep" />
+        <a class="dd-icon" :href="DOCS_URL" target="_blank" rel="noopener"><Icon name="book" />{{ t("Documentation") }}</a>
+        <a class="dd-icon" :href="issueUrl(store.meta)" target="_blank" rel="noopener"
+           :title="t('A new issue on GitHub with the versions of mapcan, the system and the browser; the map is not sent')">
+          <Icon name="flag" />{{ t("Report an issue") }}</a>
+      </div>
+    </div>
 
-    <button class="user-chip" :class="{ empty: !store.meta?.user.name }"
-            :title="store.meta?.user.name ? t('Profile: {name}', { name: store.meta.user.name + (store.meta.user.github ? ' (@' + store.meta.user.github + ')' : '') }) : t('Fill in your author profile')"
-            @click="store.dialog = 'profile'">
-      <span class="avatar">{{ initials }}</span>
-      <span class="uname">{{ store.meta?.user.name || t("Profile") }}</span>
-    </button>
-    <button class="icon" :title="t('Theme: {name}', { name: t(THEME_NAMES[theme]) })" @click="cycleTheme">{{ theme === "dark" ? "☾" : theme === "light" ? "☀" : "◐" }}</button>
+    <!-- A narrow bar: what does not fit moves here -->
+    <div v-if="hasMap" class="menu more">
+      <button class="ib" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" @click.stop="toggle('more')"><Icon name="more" /></button>
+      <div v-if="menu === 'more'" class="dropdown" @click="menu = null">
+        <button class="dd-icon" :disabled="!store.state?.can_undo || store.busy" @click="actions.undo"><Icon name="undo" />{{ t("Undo (Ctrl+Z)") }}</button>
+        <button class="dd-icon" :disabled="!store.state?.can_redo || store.busy" @click="actions.redo"><Icon name="redo" />{{ t("Redo (Ctrl+Y)") }}</button>
+        <button class="dd-icon" :disabled="store.busy" @click="actions.reload()"><Icon name="refresh" />{{ t("Refresh: reload the file from disk") }}</button>
+        <div class="dd-sep" />
+        <button class="dd-icon radio" :class="{ on: store.tab === 'editor' }" :disabled="!store.state?.data" @click="actions.setTab('editor')">
+          <Icon v-if="store.tab === 'editor'" name="check" /><span v-else class="gap" />{{ t("Editor") }}</button>
+        <button class="dd-icon radio" :class="{ on: store.tab === 'yaml' }" @click="actions.setTab('yaml')">
+          <Icon v-if="store.tab === 'yaml'" name="check" /><span v-else class="gap" />YAML</button>
+        <div class="dd-sep" />
+        <button class="dd-icon" @click.stop="menu = null; toggle('git')"><Icon name="branch" />Git</button>
+        <button class="dd-icon" @click.stop="menu = null; toggle('export')"><Icon name="export" />{{ t("Export") }}</button>
+        <button class="dd-icon" @click.stop="menu = null; toggle('user')"><Icon name="user" />{{ t("Profile") }}</button>
+      </div>
+    </div>
+    </div>
   </header>
 </template>

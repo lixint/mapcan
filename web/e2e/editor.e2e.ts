@@ -51,7 +51,7 @@ test.describe("a map opened by mapcan serve", () => {
     await page.reload();
     await select(page, "Pump", "pump_state", "pressure");
     await expect(field(page, "Factor (scale)")).toHaveValue("0.02");
-    await page.getByRole("button", { name: "↶" }).click();
+    await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
     await expect(field(page, "Factor (scale)")).toHaveValue("0.01");
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
   });
@@ -229,13 +229,24 @@ test.describe("a map opened by mapcan serve", () => {
 
   test("the export preview renders the map", async ({ page, editor }) => {
     await openEditor(page, editor);
-    await page.getByRole("button", { name: "Export ▾" }).click();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
     await page.getByRole("button", { name: "Markdown", exact: false }).click();
     await expect(page.locator(".md-preview")).toContainText("pump_state");
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Export ▾" }).click();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
     await page.getByRole("button", { name: "HTML", exact: false }).click();
     await expect(page.frameLocator(".preview-frame").getByText("pump_state").first()).toBeVisible();
+  });
+
+  test("a narrow window keeps the bar in one row: history, export and the profile are in More", async ({ page, editor }) => {
+    await page.setViewportSize({ width: 420, height: 800 });
+    await openEditor(page, editor);
+    await expect(page.getByRole("button", { name: "Undo (Ctrl+Z)" })).toBeHidden();
+    expect(await page.locator(".topbar").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Undo (Ctrl+Z)" })).toBeVisible();
+    await page.getByRole("button", { name: "Export", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Markdown", exact: false })).toBeVisible();
   });
 });
 

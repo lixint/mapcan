@@ -37,7 +37,7 @@ test.describe("a map", () => {
     await page.locator(".node-editor tr.clickable").filter({ hasText: "pressure" }).first().click();
     await expect(page.getByRole("heading", { name: "Object pressure" })).toBeVisible();
     await check(page, "signal");
-    await page.getByRole("button", { name: "File ▾" }).click();
+    await page.getByRole("button", { name: "File menu" }).click();
     await page.getByRole("button", { name: "Open…" }).click();
     await check(page, "file dialog");
     await page.keyboard.press("Escape");

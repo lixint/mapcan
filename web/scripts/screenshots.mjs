@@ -202,7 +202,7 @@ async function demoShot(browser, theme) {
     await sleep(700);
     await shot(1200);
     // The documents and the code from the same file
-    const exp = page.getByRole("button", { name: "Export ▾" });
+    const exp = page.getByRole("button", { name: "Export", exact: true });
     const eb = await exp.boundingBox();
     await glide(eb.x + eb.width / 2, eb.y + eb.height / 2);
     await exp.click();
