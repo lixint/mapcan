@@ -376,7 +376,7 @@ test.describe("the start screen", () => {
     const broken = readFileSync(join(repo, "examples", "minimal.yaml"), "utf8").replace("factor: 0.01\n", "factor: 0,01\n");
     writeFileSync(join(editor.dir, "broken.yaml"), broken);
     await page.goto(editor.url);
-    await page.getByRole("button", { name: "Open…" }).click();
+    await page.getByRole("button", { name: /^Open/ }).click();
     await page.getByText("broken.yaml").dblclick();
     const message = page.locator(".diag-panel li.error").filter({ hasText: "number-comma" });
     await expect(message).toBeVisible();
@@ -388,7 +388,7 @@ test.describe("the start screen", () => {
     const broken = readFileSync(join(repo, "examples", "minimal.yaml"), "utf8").replace("factor: 0.01\n", "factor: 0,01\n");
     writeFileSync(join(editor.dir, "broken.yaml"), broken);
     await page.goto(editor.url);
-    await page.getByRole("button", { name: "Open…" }).click();
+    await page.getByRole("button", { name: /^Open/ }).click();
     await page.getByText("broken.yaml").dblclick();
     await expect(page.locator(".diag-panel li.error").first()).toBeVisible();
     const device = tree(page).locator(".tree-row", { hasText: "Pump" }).first();
@@ -404,7 +404,7 @@ test.describe("the start screen", () => {
   test("a DBC file is imported as a map next to it (#128)", async ({ page, editor }) => {
     execFileSync(mapcan, ["export", "dbc", join(repo, "examples", "minimal.yaml"), "-o", join(editor.dir, "demo.dbc")]);
     await page.goto(editor.url);
-    await page.getByRole("button", { name: "Import DBC…" }).click();
+    await page.getByRole("button", { name: /^Import DBC/ }).click();
     await expect(page.getByRole("heading", { name: "Import DBC" })).toBeVisible();
     await page.getByText("demo.dbc").click();
     await page.getByRole("button", { name: "Import", exact: true }).click();

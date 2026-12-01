@@ -236,7 +236,7 @@ onBeforeUnmount(() => {
           <template v-if="git?.available">
             <div class="git-head">
               <div><span class="muted">{{ t("Branch") }}</span> <b class="mono">{{ git.branch ?? t("(detached HEAD)") }}</b>
-                <span v-if="git.upstream" class="muted mono">→ {{ git.upstream }}</span></div>
+                <span v-if="git.upstream" class="muted mono"><Icon name="arrow" class="inl" /> {{ git.upstream }}</span></div>
               <div :class="{ 'git-warn': gitPending }">{{ t(FILE_STATE[git.file ?? "clean"]) }}</div>
               <div v-if="git.ahead || git.behind" class="muted">
                 {{ t("{ahead} to push, {behind} to pull", { ahead: git.ahead ?? 0, behind: git.behind ?? 0 }) }}

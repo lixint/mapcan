@@ -70,7 +70,7 @@ async function submit() {
         <label class="field wide">
           <span class="field-label">
             {{ t("Changes (one per line)") }}
-            <span v-if="draft.base" class="muted">· {{ t("since {base}", { base: draft.base }) }}</span>
+            <span v-if="draft.base" class="muted">{{ t("since {base}", { base: draft.base }) }}</span>
           </span>
           <textarea v-model="changes" rows="8" :readonly="draft.recorded" />
         </label>

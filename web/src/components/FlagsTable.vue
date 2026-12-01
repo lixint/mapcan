@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from "./Icon.vue";
 // Flags of a bit field: bit, length, name, description. Flags ticked in the first column move together by a bit (#150).
 import { computed, ref, watch } from "vue";
 import { actions, toast } from "../store";
@@ -114,8 +115,8 @@ function remove(i: number) {
           </td>
           <td><input :value="txt(f.description)" :readonly="readonly" @change="setText(i, 'description', $event)" /></td>
           <td class="act">
-            <button class="icon" :title="t('Open')" @click="actions.select([...path, 'flags', i])">›</button>
-            <button v-if="!readonly" class="icon" :title="t('Delete')" @click="remove(i)">✕</button>
+            <button class="icon" :title="t('Open')" @click="actions.select([...path, 'flags', i])"><Icon name="chevr" /></button>
+            <button v-if="!readonly" class="icon" :title="t('Delete')" @click="remove(i)"><Icon name="close" /></button>
           </td>
         </tr>
       </tbody>

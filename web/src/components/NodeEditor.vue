@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { hex, rangeLabel } from "../bits";
+import Icon from "./Icon.vue";
 import { addBus, addDevice, addDeviceInFile, addFrame, addRevision, addSdo, addSignal, canRename, duplicateNode, receiveFrame, removeNode, removeSelected,
   renameNode, stopReceiving } from "../edit";
 import { applies, CANOPEN_DLC, describe, encodingChangeOps, fieldHelp, FORMS, isRequired, optionsOf, parseInteger, ParseError,
@@ -85,6 +86,10 @@ async function bindStructure(name: string) {
   await actions.apply(ops);
 }
 const includedFile = computed(() => includedPath(path.value));
+const fileMenu = ref(false);
+const closeFileMenu = () => { fileMenu.value = false; };
+onMounted(() => window.addEventListener("click", closeFileMenu));
+onBeforeUnmount(() => window.removeEventListener("click", closeFileMenu));
 // bus.frame.signal.flag: how dashboards, plots and logs refer to the node (docs/format.md)
 const refPath = computed(() => canonicalPath(data.value, path.value));
 
@@ -888,7 +893,7 @@ async function setSelector(e: Event) {
         <div v-else class="crumbs">
           <a @click="actions.select(['document'])">{{ txt(data?.document?.title, lang) || t("Document") }}</a>
           <template v-for="c in crumbs" :key="c.path.join('/')">
-            <span class="sep">›</span><a @click="actions.select(c.path)">{{ c.label }}</a>
+            <Icon name="chevr" class="sep" /><a @click="actions.select(c.path)">{{ c.label }}</a>
           </template>
         </div>
         <h2>
@@ -898,7 +903,7 @@ async function setSelector(e: Event) {
           <template v-else-if="canRename(head.path)">
             <template v-if="head.kind === 'device' && head.node?.short">
               <span class="renamable" :title="t('Double-click to edit the abbreviation')"
-                    @dblclick="renaming = 'short'">{{ head.node.short }}</span><span class="muted">·</span>
+                    @dblclick="renaming = 'short'">{{ head.node.short }}</span><span class="vsep" aria-hidden="true" />
             </template>
             <span v-if="nodeTitle" class="renamable" :title="t('Double-click to edit the title')"
                   @dblclick="renaming = 'title'">{{ nodeTitle }}</span>
@@ -918,6 +923,17 @@ async function setSelector(e: Event) {
                 :aria-label="t('Copy path {path}', { path: headRef })" @click="copyRefPath(headRef)">
           <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1" /></svg>
         </button>
+        <!-- The node comes from an included file: the file and "Open the YAML" live here, not in a banner -->
+        <div v-if="includedFile" class="menu">
+          <button class="icon" :title="t('From the included file {file}', { file: includedFile })" :aria-label="t('More')"
+                  aria-haspopup="menu" :aria-expanded="fileMenu" @click.stop="fileMenu = !fileMenu">
+            <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" /></svg>
+          </button>
+          <div v-if="fileMenu" class="dropdown" role="menu" @click="fileMenu = false">
+            <div class="dd-title">{{ t("From the included file {file}", { file: includedFile }) }}</div>
+            <button role="menuitem" @click="actions.openYaml(includedFile)">{{ t("Open the YAML of {file}", { file: includedFile }) }}</button>
+          </div>
+        </div>
         <button v-if="kind === 'history' && !readonly && history.length" class="primary" @click="addRevision">+ {{ t("Entry") }}</button>
         <template v-if="head.path === path && isListItem && !readonly && !store.selectedSender">
           <button class="icon" :title="t('Duplicate')" :aria-label="t('Duplicate')" @click="duplicateNode(path)">
@@ -932,12 +948,8 @@ async function setSelector(e: Event) {
     </header>
 
     <nav v-if="kind === 'document'" class="structure-tabs doc-tabs" role="tablist">
-      <span class="tab" :class="{ active: docTab === 'overview' }">
-        <button class="tab-label" role="tab" :aria-selected="docTab === 'overview'" @click="docTab = 'overview'">{{ t("Overview") }}</button>
-      </span>
-      <span class="tab" :class="{ active: docTab === 'pdf' }">
-        <button class="tab-label" role="tab" :aria-selected="docTab === 'pdf'" @click="docTab = 'pdf'">{{ t("PDF template") }}</button>
-      </span>
+      <button class="tab" :class="{ active: docTab === 'overview' }" role="tab" :aria-selected="docTab === 'overview'" @click="docTab = 'overview'">{{ t("Overview") }}</button>
+      <button class="tab" :class="{ active: docTab === 'pdf' }" role="tab" :aria-selected="docTab === 'pdf'" @click="docTab = 'pdf'">{{ t("PDF template") }}</button>
     </nav>
     <StructureNavigation v-if="structureOwner" :owner="structureOwner"
                          :active="activeStructure || (['objects', 'object', 'od_entry'].includes(kind) ? 'objects' : '')"
@@ -946,11 +958,6 @@ async function setSelector(e: Event) {
                      :owner="structureOwner" :name="activeStructure" />
     <template v-if="!activeStructure">
 
-    <div v-if="includedFile" class="banner info">
-      🔗 {{ t("The node is described in the included file {file}: edits go to that file, and Save writes it too.",
-              { file: includedFile }) }}
-      <button class="small fix" @click="actions.openYaml(includedFile)">{{ t("Open the YAML of {file}", { file: includedFile }) }}</button>
-    </div>
     <div v-for="d in ownDiags" :key="d.code + d.message" class="banner" :class="d.level">
       <b>{{ d.code }}</b>: {{ d.message }}
       <button v-if="d.code === 'rx-duplicate' && rxTwin && !readonly" class="small fix"
@@ -961,7 +968,7 @@ async function setSelector(e: Event) {
       <a v-if="route.sender?.path" @click="actions.select(route.sender.path)">{{ route.sender.label }}</a>
       <span v-else-if="route.sender">{{ route.sender.label }}</span>
       <span v-else class="muted">{{ t("outside the map") }}</span>
-      <span class="muted">→ {{ t("Receivers") }}:</span>
+      <span class="muted"><Icon name="arrow" class="inl" /> {{ t("Receivers") }}:</span>
       <template v-for="(r, i) in route.receivers" :key="r.name">
         <span v-if="i" class="muted">, </span>
         <a v-if="r.path" @click="actions.select(r.path)">{{ r.label }}</a><span v-else>{{ r.label }}</span>

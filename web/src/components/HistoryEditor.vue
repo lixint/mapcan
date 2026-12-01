@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import Icon from "./Icon.vue";
 // Revision history (document.history): the list of entries or the changes of one entry.
 import { computed, ref } from "vue";
 import { addRevision } from "../edit";
@@ -60,7 +61,7 @@ async function addChange() {
         <span v-if="!readonly" class="history-change-act">
           <button class="icon" :title="t('Move up')" :disabled="i === 0" @click="moveChange(i, -1)">↑</button>
           <button class="icon" :title="t('Move down')" :disabled="i === changes.length - 1" @click="moveChange(i, 1)">↓</button>
-          <button class="icon danger" :title="t('Delete item')" @click="removeChange(i)">✕</button>
+          <button class="icon danger" :title="t('Delete item')" @click="removeChange(i)"><Icon name="close" /></button>
         </span>
       </div>
       <p v-if="!changes.length" class="muted">{{ t("No changes yet.") }}</p>

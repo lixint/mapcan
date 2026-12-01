@@ -187,11 +187,6 @@ function click(e: MouseEvent) {
         </span>
       </span>
       <span v-if="node.sub && (!two || node.kind === 'bus')" class="tsub mono" :title="node.subHint">{{ node.sub }}</span>
-      <span v-if="node.fileRoot" class="tsub include-mark"
-            :title="t('From the included file {file}', { file: node.file })">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1" /></svg>
-        {{ node.file }}
-      </span>
       <svg v-if="level" class="tbadge" :class="[level, { nested: !own }]" viewBox="0 0 16 16" role="img" :aria-label="level">
         <title>{{ level }}</title><path :d="LEVEL_ICONS[level]" />
       </svg>

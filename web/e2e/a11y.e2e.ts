@@ -21,7 +21,7 @@ async function check(page: Page, screen: string): Promise<void> {
 
 test("the start screen", async ({ page, editor }) => {
   await page.goto(editor.url);
-  await expect(page.getByRole("button", { name: "Open…" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Open/ })).toBeVisible();
   await check(page, "start screen");
 });
 
