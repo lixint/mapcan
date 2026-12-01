@@ -454,21 +454,42 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 
 /* ------------------------------------------------------------------ diagnostics */
 .diag-panel { border-top: 1px solid var(--line-strong); background: var(--panel); max-height: 32vh; display: flex; flex-direction: column; }
-.diag-panel header { display: flex; align-items: center; gap: 8px; padding: 5px 12px; cursor: pointer; user-select: none; }
-.chip { padding: 1px 8px; border-radius: 10px; font-size: 12px; cursor: pointer; border: 1px solid transparent; }
-.chip.error { background: var(--error-soft); color: var(--error); }
-.chip.warning { background: var(--warning-soft); color: var(--warning); }
-.chip.info { background: var(--info-soft); color: var(--info); }
-.chip.off { opacity: 0.45; }
+.diag-panel header { display: flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 8px; font-size: 12px; }
+.diag-panel header > button { display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.diag-panel header > button:hover { background: var(--hover); }
+.diag-panel header > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.diag-panel .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.diag-toggle { margin-right: 6px; }
+.diag-toggle b { font-weight: 600; }
+.diag-toggle .chev { color: var(--muted); }
+.diag-toggle .chev.up { transform: rotate(-90deg); }
+.diag-count { font-variant-numeric: tabular-nums; }
+.diag-count b { font-weight: 600; }
+.diag-count.error { color: var(--error); }
+.diag-count.warning { color: var(--warning); }
+.diag-count.info { color: var(--info); }
+.diag-count.zero, .diag-count.off { color: var(--muted); }
+.diag-count.off .i, .diag-count.off b { opacity: 0.55; }
+.diag-count-name { color: var(--muted); }
+.diag-first { min-width: 0; flex: 1; justify-content: flex-start; color: var(--muted); text-align: left; }
+.diag-first .msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diag-first:hover { color: var(--fg); }
 .ok { color: var(--ok); }
-.diag-panel ul { list-style: none; margin: 0; padding: 0; overflow: auto; }
-.diag-panel li { display: grid; grid-template-columns: 18px 64px 170px 1fr auto; gap: 8px; padding: 3px 12px; cursor: pointer; border-top: 1px solid var(--line); }
+.diag-panel header.clean .diag-count { order: 3; margin-left: auto; }
+.diag-valid { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); }
+.diag-panel ul { list-style: none; margin: 0; padding: 0; overflow: auto; border-top: 1px solid var(--line); }
+.diag-panel li { display: grid; grid-template-columns: 16px 64px 110px minmax(0, 1fr) minmax(0, 260px); align-items: center; gap: 8px; min-height: 26px; padding: 2px 12px 2px 9px; border-left: 3px solid transparent; border-top: 1px solid var(--line); cursor: pointer; }
+.diag-panel li:first-child { border-top: 0; }
 .diag-panel li:hover { background: var(--hover); }
+.diag-panel li.error { border-left-color: var(--error); }
+.diag-panel li.warning { border-left-color: var(--warning); }
+.diag-panel li.info { border-left-color: var(--info); }
 .diag-panel li.error .lvl { color: var(--error); }
 .diag-panel li.warning .lvl { color: var(--warning); }
 .diag-panel li.info .lvl { color: var(--info); }
-.diag-panel li.empty { display: block; cursor: default; }
-.diag-panel .path { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diag-panel li.empty { display: block; border-left-color: transparent; cursor: default; }
+.diag-panel .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: no-preference) { .diag-toggle .chev { transition: transform 0.12s ease; } }
 
 /* ------------------------------------------------------------------ modal dialogs */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(10, 16, 22, 0.45); display: flex; align-items: center; justify-content: center; z-index: 50; }

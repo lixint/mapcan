@@ -370,7 +370,7 @@
   "— required field": "— обязательное поле",
   "“repo” or “organization/repo”.": "«repo» или «организация/repo».",
   "“{raw}” must be between {min} and {max}": "«{raw}» — допустимо от {min} до {max}",
-  "✓ map is valid": "✓ карта корректна",
+  "Map is valid": "Карта корректна",
   "Values by meaning: edit them in the YAML": "Значения по смыслу: правьте их в YAML",
   "Unsaved changes": "Несохранённые изменения",
   "Don't save": "Не сохранять",

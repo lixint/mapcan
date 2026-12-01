@@ -84,7 +84,7 @@ test.describe("a map opened by mapcan serve", () => {
     await expect(yaml).toHaveValue(/ {16}encoding: bitfield\n {16}byte: 2\n {16}byte_length: 2\n {16}flags:\n {18}- bit: 0\n/);
     await expect(yaml).not.toHaveValue(/factor: 0\.01|unit: bar/);
     // No conflicts left between the encoding and its fields
-    await expect(page.getByText("✓ map is valid")).toBeVisible();
+    await expect(page.getByText("Map is valid")).toBeVisible();
   });
 
   test("the bit layout adds signals on purpose only, and dims the others around the selected one", async ({ page, editor }) => {
@@ -246,12 +246,12 @@ test.describe("a map with floats of implied length", () => {
     await openEditor(page, editor);
     await select(page, "BMS", "bms_status", "pack_voltage");
     await page.getByRole("combobox", { name: "Encoding" }).selectOption("enum");
-    await expect(page.getByText("✓ map is valid")).toBeVisible();
+    await expect(page.getByText("Map is valid")).toBeVisible();
     await expect(page.getByRole("heading", { name: /Frame layout/ })).toBeVisible();
     await expect(page.getByLabel("Length, bits")).toHaveValue("32");
     await page.getByRole("combobox", { name: "Encoding" }).selectOption("number");
     await expect(page.getByLabel("Length, bits")).toHaveValue("32");
-    await expect(page.getByText("✓ map is valid")).toBeVisible();
+    await expect(page.getByText("Map is valid")).toBeVisible();
   });
 });
 
