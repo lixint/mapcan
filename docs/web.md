@@ -22,8 +22,9 @@ mapcan app --browser                     # the same in a browser tab
   current map has unsaved changes, the editor asks what to do with them first.
 * **Port.** 8765, or any free port if it is taken. The window opens once the server is ready.
 * **Closing the window** with unsaved changes asks for confirmation.
-* **Updates.** Once a day the editor checks the
-  [latest release](https://github.com/ordu1453/mapcan/releases/latest). When there is a newer
+* **Updates.** Every time the editor starts it checks the
+  [latest release](https://github.com/ordu1453/mapcan/releases/latest) (reloading the page within a day
+  uses the saved answer, so GitHub is not asked again). When there is a newer
   version, a chip appears in the top bar, right of **Save** (only the icon below 1600 px of width);
   its popover opens by itself once per version and shows what is new.
   With the Windows installer, **Download and update** downloads the installer in the background

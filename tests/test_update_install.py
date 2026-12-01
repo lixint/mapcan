@@ -302,3 +302,23 @@ def test_cancel_endpoint(monkeypatch, mapfile):
     with _client(mapfile, check_updates=True) as c:
         c.post("/api/update/download")
         assert c.post("/api/update/cancel").json()["state"] in ("idle", "ready")
+
+
+def test_the_first_check_after_start_skips_the_cache(monkeypatch, mapfile):
+    calls = []
+
+    def fetch(timeout):
+        calls.append(timeout)
+        return {"latest": "999.0.0", "url": "u", "installer": None}
+
+    monkeypatch.setattr(updates, "_fetch", fetch)
+    cache = config_dir() / "update.json"
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps({"latest": "0.0.1", "checked": time.time()}), encoding="utf-8")   # fresh cache
+    with _client(mapfile, check_updates=True) as c:
+        # A new start asks GitHub even though the cache is fresh; a page reload uses the cache
+        assert c.get("/api/update").json()["latest"] == "999.0.0" and len(calls) == 1
+        assert c.get("/api/update").json()["latest"] == "999.0.0" and len(calls) == 1
+    with _client(mapfile, check_updates=True) as c:
+        c.get("/api/update")
+        assert len(calls) == 2                                  # the next start asks again

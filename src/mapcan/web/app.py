@@ -644,12 +644,14 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
         return wsp.meta()
 
     can_apply = mode == "app" and on_quit is not None
+    first_check = [True]       # the first check after the editor starts asks GitHub; page reloads use the day's cache
 
     @app.get("/api/update")
     async def get_update() -> dict:
         if not check_updates:
             return updates.payload(updates.empty(), can_apply=False)
-        result = await run_in_threadpool(updates.check)
+        use_cache, first_check[0] = not first_check[0], False
+        result = await run_in_threadpool(updates.check, 4.0, use_cache)
         return updates.payload(result, can_apply=can_apply)
 
     @app.post("/api/update/download")

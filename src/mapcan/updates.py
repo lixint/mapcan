@@ -1,8 +1,8 @@
 """Check for a new mapcan version on GitHub Releases and, for the Windows installer, update from the app.
 
-The result of the check is cached for a day in ``~/.mapcan/update.json``, so that GitHub is not
-contacted on every start. The check is turned off by the environment variable
-``MAPCAN_NO_UPDATE_CHECK=1``.
+The editor asks GitHub on every start; the result is also cached for a day in ``~/.mapcan/update.json``
+(for page reloads and the command line), so that GitHub is not contacted more often than needed.
+The check is turned off by the environment variable ``MAPCAN_NO_UPDATE_CHECK=1``.
 
 The installer is downloaded in the background to ``~/.mapcan/updates/`` and checked against the
 ``SHA256SUMS.txt`` of the same release; a file whose checksum is missing or does not match is never run.
