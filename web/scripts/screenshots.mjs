@@ -144,6 +144,8 @@ async function demoShot(browser, theme) {
     await page.getByText("Validation").first().waitFor();
     await openFrame(page);
     const shot = async (ms) => {
+      // A drag and a triple click leave a selected text behind (the "Not saved" of the top bar): none in the frames
+      await page.evaluate(() => getSelection()?.removeAllRanges());
       const file = join(dir, `frame-${String(frames.length).padStart(3, "0")}.png`);
       await page.screenshot({ path: file });
       frames.push([file, ms]);
