@@ -6,6 +6,7 @@ import { effectiveStructure, structureNames, TEMPLATES } from "../structures";
 import { withSdo } from "../od";
 import type { Op, Path } from "../types";
 import { t } from "../i18n";
+import Icon from "./Icon.vue";
 
 const props = defineProps<{ owner: Path; active: string }>();
 const emit = defineEmits<{ select: [name: string] }>();
@@ -68,9 +69,9 @@ async function add() {
           <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8h.01M8 8h.01M12.5 8h.01" /></svg>
         </button>
         <div v-if="more" class="dropdown" role="menu" @click="more = false">
-          <button role="menuitem" :disabled="locked(active)"
+          <button role="menuitem" class="dd-icon" :disabled="locked(active)"
                   :title="locked(active) ? t('Unlock the bus entries before removing this structure.') : undefined"
-                  @click="remove(active)">{{ t("Remove structure") }}</button>
+                  @click="remove(active)"><Icon name="trash" />{{ t("Remove structure") }}</button>
         </div>
       </div>
     </div>

@@ -4,6 +4,7 @@ import { api } from "../api";
 import { actions, exportLang, lang, store, updatePopover, yamlLocal } from "../store";
 import { docLanguages, N_, t } from "../i18n";
 import { DOCS_URL, issueUrl, releaseUrl } from "../links";
+import { shortDir } from "../paths";
 import BrandMark from "./BrandMark.vue";
 import Icon from "./Icon.vue";
 
@@ -179,21 +180,26 @@ onBeforeUnmount(() => {
         <Icon name="chev" class="chev" />
       </button>
       <div v-if="menu === 'file'" class="dropdown left" @click="menu = null">
-        <a v-if="store.meta?.version" class="dd-ver mono" :href="releaseUrl(store.meta.version)" target="_blank" rel="noopener"
-           :title="t('What is new in mapcan {version} (GitHub)', { version: store.meta.version })">mapcan v{{ store.meta.version }}</a>
-        <div class="dd-sep" />
-        <button :disabled="store.meta?.readonly" @click="store.dialog = 'new'">{{ t("New map…") }}</button>
-        <button @click="store.dialog = 'open'">{{ t("Open…") }} <kbd>Ctrl+O</kbd></button>
-        <button :disabled="store.meta?.readonly" @click="store.dialog = 'import'">{{ t("Import DBC…") }}</button>
+        <div class="dd-head">
+          <div class="dd-ctx"><b>mapcan</b><span v-if="store.meta?.version" class="sub">v{{ store.meta.version }}</span></div>
+          <a v-if="store.meta?.version" class="dd-link" :href="releaseUrl(store.meta.version)" target="_blank" rel="noopener"
+             :title="t('What is new in mapcan {version} (GitHub)', { version: store.meta.version })">{{ t("What's new") }}</a>
+        </div>
+        <button class="dd-icon" :disabled="store.meta?.readonly" @click="store.dialog = 'new'"><Icon name="plus" />{{ t("New map…") }}</button>
+        <button class="dd-icon" @click="store.dialog = 'open'"><Icon name="folder" />{{ t("Open…") }}<kbd>Ctrl+O</kbd></button>
+        <button class="dd-icon" :disabled="store.meta?.readonly" @click="store.dialog = 'import'"><Icon name="download" />{{ t("Import DBC…") }}</button>
         <template v-if="store.meta?.recent.length">
           <div class="dd-title">{{ t("Recent") }}</div>
-          <button v-for="r in store.meta.recent.slice(0, 6)" :key="r.path" :disabled="!r.exists" :title="r.path"
-                  @click="actions.openFile(r.path)">{{ r.name }} <span class="muted dd-dir">{{ r.dir }}</span></button>
+          <button v-for="r in store.meta.recent.slice(0, 6)" :key="r.path" class="dd-icon dd-rec" :disabled="!r.exists" :title="r.path"
+                  @click="actions.openFile(r.path)">
+            <Icon name="file" />
+            <span class="two"><span class="lb">{{ r.name }}</span><small>{{ r.exists ? shortDir(r.dir) : t("not found") }}</small></span>
+          </button>
         </template>
         <div class="dd-sep" />
-        <button :disabled="!hasMap || !store.state?.dirty || store.state?.readonly" @click="actions.save()">{{ t("Save") }} <kbd>Ctrl+S</kbd></button>
-        <button :disabled="!hasMap || store.meta?.readonly" @click="store.dialog = 'saveas'">{{ t("Save as…") }} <kbd>Ctrl+Shift+S</kbd></button>
-        <button :disabled="!hasMap" @click="actions.closeFile()">{{ t("Close map") }}</button>
+        <button class="dd-icon" :disabled="!hasMap || !store.state?.dirty || store.state?.readonly" @click="actions.save()"><Icon name="save" />{{ t("Save") }}<kbd>Ctrl+S</kbd></button>
+        <button class="dd-icon" :disabled="!hasMap || store.meta?.readonly" @click="store.dialog = 'saveas'"><Icon name="saveas" />{{ t("Save as…") }}<kbd>Ctrl+Shift+S</kbd></button>
+        <button class="dd-icon" :disabled="!hasMap" @click="actions.closeFile()"><Icon name="close" />{{ t("Close map") }}</button>
       </div>
     </div>
 
@@ -231,51 +237,48 @@ onBeforeUnmount(() => {
           <span v-if="git?.behind" class="cnt"><Icon name="down" class="tiny" />{{ git.behind }}</span>
         </button>
         <div v-if="menu === 'git'" class="dropdown git-menu">
-          <button @click="menu = null; emit('diff')">{{ t("Compare versions…") }}</button>
-          <div class="dd-sep" />
-          <template v-if="git?.available">
-            <div class="git-head">
-              <div><span class="muted">{{ t("Branch") }}</span> <b class="mono">{{ git.branch ?? t("(detached HEAD)") }}</b>
-                <span v-if="git.upstream" class="muted mono"><Icon name="arrow" class="inl" /> {{ git.upstream }}</span></div>
-              <div :class="{ 'git-warn': gitPending }">{{ t(FILE_STATE[git.file ?? "clean"]) }}</div>
-              <div v-if="git.ahead || git.behind" class="muted">
-                {{ t("{ahead} to push, {behind} to pull", { ahead: git.ahead ?? 0, behind: git.behind ?? 0 }) }}
-              </div>
-              <div v-if="git.last" class="muted dd-dir git-last" :title="git.last.subject">
-                <span class="mono">{{ git.last.rev }}</span> {{ git.last.subject }}
-              </div>
-              <a v-if="git.remote_url" class="mono dd-dir git-last" :href="git.remote_url" target="_blank" rel="noopener"
-                 :title="t('Open the repository in a browser')">{{ remoteLabel }} ↗</a>
-              <div v-if="store.gitFetching" class="muted">{{ t("Checking the server…") }}</div>
-              <div v-else-if="store.gitFetchError" class="git-warn git-last" :title="store.gitFetchError">
-                {{ t("Could not reach the server") }}
-              </div>
+          <div v-if="git?.available" class="dd-head">
+            <div class="dd-ctx">
+              <b>{{ git.branch ?? t("(detached HEAD)") }}</b>
+              <span v-if="git.upstream" class="sub mono">{{ git.upstream }}</span>
             </div>
+            <div class="sub" :class="{ 'git-warn': gitPending }">{{ t(FILE_STATE[git.file ?? "clean"]) }}</div>
+            <div v-if="git.ahead || git.behind" class="sub">
+              {{ t("{ahead} to push, {behind} to pull", { ahead: git.ahead ?? 0, behind: git.behind ?? 0 }) }}
+            </div>
+            <div v-if="git.last" class="sub dd-one" :title="git.last.subject"><span class="mono">{{ git.last.rev }}</span> {{ git.last.subject }}</div>
+            <div v-if="store.gitFetching" class="sub">{{ t("Checking the server…") }}</div>
+            <div v-else-if="store.gitFetchError" class="sub git-warn dd-one" :title="store.gitFetchError">{{ t("Could not reach the server") }}</div>
+          </div>
+          <button class="dd-icon" @click="menu = null; emit('diff')"><Icon name="compare" />{{ t("Compare versions…") }}</button>
+          <template v-if="git?.available">
             <div v-if="unsaved" class="dd-note">{{ t("Save the map to commit the changes.") }}</div>
             <div class="dd-sep" />
-            <button :disabled="unsaved || !gitPending || store.busy" @click="menu = null; store.dialog = 'git-commit'">{{ t("Commit…") }}</button>
-            <button :disabled="unsaved || !git.last || store.busy" @click="menu = null; store.dialog = 'git-tag'">{{ t("Create tag…") }}</button>
-            <button :disabled="store.busy || store.meta?.readonly || !store.state?.resolved"
+            <button class="dd-icon" :disabled="unsaved || !gitPending || store.busy" @click="menu = null; store.dialog = 'git-commit'"><Icon name="commit" />{{ t("Commit…") }}</button>
+            <button class="dd-icon" :disabled="unsaved || !git.last || store.busy" @click="menu = null; store.dialog = 'git-tag'"><Icon name="tag" />{{ t("Create tag…") }}</button>
+            <button class="dd-icon" :disabled="store.busy || store.meta?.readonly || !store.state?.resolved"
                     :title="t('A revision history entry, a new document version, a commit and a version tag')"
-                    @click="menu = null; store.dialog = 'git-release'">{{ t("Release version…") }}</button>
-            <button :disabled="!git.last" @click="menu = null; store.dialog = 'git-log'">{{ t("Version log…") }}</button>
+                    @click="menu = null; store.dialog = 'git-release'"><Icon name="release" />{{ t("Release version…") }}</button>
+            <button class="dd-icon" :disabled="!git.last" @click="menu = null; store.dialog = 'git-log'"><Icon name="log" />{{ t("Version log…") }}</button>
             <div class="dd-sep" />
             <template v-if="git.remote">
-              <button :disabled="unsaved || !git.upstream || store.busy"
+              <button class="dd-icon" :disabled="unsaved || !git.upstream || store.busy"
                       :title="git.upstream ? '' : t('Branch not pushed to {remote} yet', { remote: git.remote })"
-                      @click="gitPull">{{ t("Pull changes") }}<span v-if="git.behind" class="muted">↓{{ git.behind }}</span></button>
-              <button :disabled="unsaved || !git.last || store.busy" @click="gitPush">
-                {{ t("Push to {remote}", { remote: git.remote }) }}<span v-if="git.ahead" class="muted">↑{{ git.ahead }}</span>
+                      @click="gitPull"><Icon name="down" />{{ t("Pull changes") }}<span v-if="git.behind" class="r">{{ git.behind }}</span></button>
+              <button class="dd-icon" :disabled="unsaved || !git.last || store.busy" @click="gitPush">
+                <Icon name="up" />{{ t("Push to {remote}", { remote: git.remote }) }}<span v-if="git.ahead" class="r">{{ git.ahead }}</span>
               </button>
-              <button v-if="git.upstream" :disabled="store.gitFetching" @click="gitFetch">{{ t("Check the server (fetch)") }}</button>
+              <button v-if="git.upstream" class="dd-icon" :disabled="store.gitFetching" @click="gitFetch"><Icon name="refresh" />{{ t("Check the server (fetch)") }}</button>
             </template>
-            <button v-else :disabled="unsaved || !git.last || store.busy"
+            <button v-else class="dd-icon" :disabled="unsaved || !git.last || store.busy"
                     :title="git.last ? '' : t('Commit the map first')"
-                    @click="menu = null; store.dialog = 'gh-publish'">{{ t("Publish on GitHub…") }}</button>
+                    @click="menu = null; store.dialog = 'gh-publish'"><Icon name="ext" />{{ t("Publish on GitHub…") }}</button>
+            <a v-if="git.remote_url" class="dd-icon" :href="git.remote_url" target="_blank" rel="noopener"
+               :title="remoteLabel"><Icon name="ext" />{{ t("Open the repository in a browser") }}</a>
           </template>
           <template v-else-if="git?.reason === 'no-repo'">
             <div class="dd-note">{{ t("The map folder is not in a git repository. Create one to track map versions.") }}</div>
-            <button :disabled="store.busy" @click="gitInit">{{ t("Create a repository here") }}</button>
+            <button class="dd-icon" :disabled="store.busy" @click="gitInit"><Icon name="plus" />{{ t("Create a repository here") }}</button>
           </template>
           <div v-else-if="git?.reason === 'error'" class="dd-note">{{ git.error }}</div>
           <div v-else-if="git" class="dd-note">{{ t("Git not found. Install git to commit and push map versions.") }}</div>
@@ -300,20 +303,21 @@ onBeforeUnmount(() => {
           <Icon name="export" /><span class="exp-label">{{ t("Export") }}</span><Icon name="chev" class="chev" />
         </button>
         <div v-if="menu === 'export'" class="dropdown export-menu" @click="menu = null">
-          <template v-for="[title, items] in ([[t('Documents'), DOCUMENTS], [t('For developers'), DEV]] as const)" :key="title">
-            <div class="dd-title">{{ title }}</div>
-            <label v-if="items === DOCUMENTS" class="dd-row dd-lang" @click.stop>
-              {{ t("Language") }}
-              <select :value="store.docLang || lang" @change="store.docLang = ($event.target as HTMLSelectElement).value">
-                <option v-for="[code, label] in docLanguages(lang)" :key="code" :value="code">{{ t(label) }}</option>
-              </select>
-            </label>
+          <div class="dd-head"><div class="dd-ctx"><b>{{ t("Export") }}</b></div></div>
+          <label class="dd-lang" @click.stop>
+            {{ t("Language") }}
+            <select :value="store.docLang || lang" @change="store.docLang = ($event.target as HTMLSelectElement).value">
+              <option v-for="[code, label] in docLanguages(lang)" :key="code" :value="code">{{ t(label) }}</option>
+            </select>
+          </label>
+          <template v-for="[title, items] in ([['', DOCUMENTS], [t('For developers'), DEV]] as const)" :key="title">
+            <div v-if="title" class="dd-title">{{ title }}</div>
             <div v-for="it in items" :key="it.fmt" class="dd-row">
-              <button v-if="it.preview" :title="t('Preview')" @click="emit('preview', it.preview)">
-                {{ t(it.label) }} <span class="muted dd-dir">{{ it.fmt === "pdf" ? pdfTitle : "" }}</span>
+              <button v-if="it.preview" class="dd-icon" :title="t('Preview')" @click="emit('preview', it.preview)">
+                <Icon name="file" />{{ t(it.label) }}<span class="r">{{ it.fmt === "pdf" ? pdfTitle : "" }}</span>
               </button>
-              <a v-else :href="downloadUrl(it)">{{ t(it.label) }} <span class="muted dd-dir">{{ it.hint }}</span></a>
-              <a class="dd-dl" :href="downloadUrl(it)" :title="t('Download')">↓</a>
+              <a v-else class="dd-icon" :href="downloadUrl(it)"><Icon name="file" />{{ t(it.label) }}<span class="r">{{ it.hint }}</span></a>
+              <a class="dd-dl" :href="downloadUrl(it)" :title="t('Download')" :aria-label="t('Download')"><Icon name="download" /></a>
             </div>
           </template>
         </div>
@@ -331,8 +335,8 @@ onBeforeUnmount(() => {
             <Icon name="chev" />
           </button>
           <div v-if="menu === 'save'" class="dropdown" @click="menu = null">
-            <button :disabled="store.meta?.readonly" @click="store.dialog = 'saveas'">{{ t("Save as…") }} <kbd>Ctrl+Shift+S</kbd></button>
-            <button @click="actions.closeFile()">{{ t("Close map") }}</button>
+            <button class="dd-icon" :disabled="store.meta?.readonly" @click="store.dialog = 'saveas'"><Icon name="saveas" />{{ t("Save as…") }}<kbd>Ctrl+Shift+S</kbd></button>
+            <button class="dd-icon" @click="actions.closeFile()"><Icon name="close" />{{ t("Close map") }}</button>
           </div>
         </span>
       </span>
@@ -429,14 +433,13 @@ onBeforeUnmount(() => {
         <span class="avatar">{{ initials }}</span><Icon name="chev" class="chev" />
       </button>
       <div v-if="menu === 'user'" class="dropdown user-menu" @click="menu = null">
-        <button class="who" @click="store.dialog = 'profile'">
+        <button class="dd-head who" @click="store.dialog = 'profile'">
           <span class="avatar big">{{ initials }}</span>
           <span class="who-text">
             <b>{{ store.meta?.user.name || t("Profile") }}</b>
             <span class="muted">{{ store.meta?.user.name ? (store.meta.user.github ? "@" + store.meta.user.github : t("Author profile")) : t("Fill in your author profile") }}</span>
           </span>
         </button>
-        <div class="dd-sep" />
         <div class="dd-title">{{ t("Theme") }}</div>
         <button v-for="[v, label, icon] in THEMES" :key="v" class="dd-icon radio" :class="{ on: theme === v }" role="menuitemradio"
                 :aria-checked="theme === v" @click.stop="setTheme(v)">

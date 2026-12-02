@@ -928,7 +928,7 @@ async function setSelector(e: Event) {
           </button>
           <div v-if="fileMenu" class="dropdown" role="menu" @click="fileMenu = false">
             <div class="dd-title">{{ t("From the included file {file}", { file: includedFile }) }}</div>
-            <button role="menuitem" @click="actions.openYaml(includedFile)">{{ t("Open the YAML of {file}", { file: includedFile }) }}</button>
+            <button role="menuitem" class="dd-icon" @click="actions.openYaml(includedFile)"><Icon name="file" />{{ t("Open the YAML of {file}", { file: includedFile }) }}</button>
           </div>
         </div>
         <button v-if="kind === 'history' && !readonly && history.length" class="primary" @click="addRevision">+ {{ t("Entry") }}</button>

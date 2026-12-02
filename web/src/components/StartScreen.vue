@@ -3,6 +3,7 @@
 import { computed, ref } from "vue";
 import { actions, store } from "../store";
 import { t } from "../i18n";
+import { shortDir } from "../paths";
 import { DOCS_URL, issueUrl, REPO_URL } from "../links";
 import Icon from "./Icon.vue";
 
@@ -14,13 +15,6 @@ const picked = ref<"recent" | "examples" | null>(null);
 // Recent files first; with none (and examples to show) the examples open instead
 const tab = computed(() => picked.value && (picked.value === "recent" || examples.value.length) ? picked.value
   : recent.value.length || !examples.value.length ? "recent" : "examples");
-
-/** A long folder keeps its last two names: the file name matters more than C:\Users\…; the full path is the tooltip. */
-function shortDir(dir: string): string {
-  const parts = dir.split(/[\\/]/).filter(Boolean);
-  if (parts.length <= 3) return dir;
-  return `…${dir.includes("\\") ? "\\" : "/"}${parts.slice(-2).join(dir.includes("\\") ? "\\" : "/")}`;
-}
 
 function openExample(name: string) {
   store.example = name;
