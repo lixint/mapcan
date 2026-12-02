@@ -152,7 +152,7 @@ input[readonly], textarea[readonly] { background: var(--bg); }
 /* ------------------------------------------------------------------ menus
    One system for every pop-up menu: a 4px frame, rows of 32px with a column for the icon, a header that says where you are */
 .dropdown {
-  position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; padding: 4px;
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; width: max-content; min-width: 220px; max-width: calc(100vw - 24px); padding: 4px;
   background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow);
   display: flex; flex-direction: column;
 }
@@ -884,6 +884,9 @@ a.gh { color: var(--accent); margin-left: 4px; }
 @media (max-width: 720px) {
   .start { padding: 24px 16px; }
   .start-acts { grid-template-columns: minmax(0, 1fr); }
+  /* on a phone the action is a row: the icon beside the name and the caption */
+  .start-act { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 0 12px; padding: 8px 16px; }
+  .start-act .i { grid-row: 1 / span 2; margin: 0; }
   .start-list li > button { grid-template-columns: 16px minmax(0, 1fr); }
   .start-list .pt { grid-column: 2; text-align: left; }
 }
@@ -999,8 +1002,16 @@ h2 .renamable.secondary { color: var(--muted); }
 /* The popover is a .dropdown: its position, border and shadow come from there */
 .update-pop button, .update-pop a { min-height: 0; }
 .dropdown.update-pop { width: 380px; max-width: calc(100vw - 24px); padding: 0; gap: 0; }
-.update-pop .up-body { padding: 12px 14px; }
-.update-pop h4 { margin: 0 0 2px; font-size: 13px; }
+.update-pop .up-body { padding: 0 0 12px; }
+.update-pop h4 { margin: 0 0 8px; padding: 12px 14px; font-size: 13px; background: var(--hover); border-bottom: 1px solid var(--line); border-radius: 7px 7px 0 0; }
+.update-pop .up-body > :not(h4):not(.up-head) { margin-left: 14px; margin-right: 14px; }
+/* the title with its meta line: one header band */
+.update-pop .up-head { margin: 0 0 8px; padding: 12px 14px; background: var(--hover); border-bottom: 1px solid var(--line); border-radius: 7px 7px 0 0; }
+.update-pop .up-head h4 { margin: 0 0 2px; padding: 0; background: none; border: 0; border-radius: 0; }
+/* with nothing under the header (the installer offer) the actions follow it directly, under one line */
+.update-pop .up-body:has(> .up-head:last-child) { padding-bottom: 0; }
+.update-pop .up-head:last-child { margin-bottom: 0; }
+.update-pop .up-body:has(> .up-head:last-child) + .up-acts { border-top: 0; }
 .update-pop .up-meta { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--muted); }
 .update-pop p { margin: 6px 0 0; }
 .update-pop .up-row { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }

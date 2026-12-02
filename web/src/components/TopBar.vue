@@ -85,6 +85,7 @@ const initials = computed(() => {
 // ---- update: the chip right of "Save" and its popover. The phase says what the popover offers.
 type UpdatePhase = "offer" | "downloading" | "ready" | "error" | "ask" | "restarting" | "command" | "manual";
 const upd = computed(() => store.update);
+const recentFiles = computed(() => (store.meta?.recent ?? []).filter((r) => r.exists).slice(0, 6));
 const updPhase = computed<UpdatePhase>(() => {
   const u = store.update;
   if (!u) return "offer";
@@ -188,12 +189,12 @@ onBeforeUnmount(() => {
         <button class="dd-icon" :disabled="store.meta?.readonly" @click="store.dialog = 'new'"><Icon name="plus" />{{ t("New map…") }}</button>
         <button class="dd-icon" @click="store.dialog = 'open'"><Icon name="folder" />{{ t("Open…") }}<kbd>Ctrl+O</kbd></button>
         <button class="dd-icon" :disabled="store.meta?.readonly" @click="store.dialog = 'import'"><Icon name="download" />{{ t("Import DBC…") }}</button>
-        <template v-if="store.meta?.recent.length">
+        <template v-if="recentFiles.length">
           <div class="dd-title">{{ t("Recent") }}</div>
-          <button v-for="r in store.meta.recent.slice(0, 6)" :key="r.path" class="dd-icon dd-rec" :disabled="!r.exists" :title="r.path"
+          <button v-for="r in recentFiles" :key="r.path" class="dd-icon dd-rec" :title="r.path"
                   @click="actions.openFile(r.path)">
             <Icon name="file" />
-            <span class="two"><span class="lb">{{ r.name }}</span><small>{{ r.exists ? shortDir(r.dir) : t("not found") }}</small></span>
+            <span class="two"><span class="lb">{{ r.name }}</span><small>{{ shortDir(r.dir) }}</small></span>
           </button>
         </template>
         <div class="dd-sep" />
@@ -403,11 +404,13 @@ onBeforeUnmount(() => {
         </template>
         <template v-else>
           <div class="up-body">
-            <h4>{{ t("Version {version}", { version: upd.latest ?? "" }) }}</h4>
-            <div class="up-meta">
-              <span>{{ t("you have {current}", { current: upd.current }) }}</span>
-              <span v-if="updPhase === 'offer' && upd.size">{{ t("{size} MB", { size: updMb(upd.size) }) }}</span>
-              <span v-if="updPhase === 'command'">{{ t("installed with pipx or pip") }}</span>
+            <div class="up-head">
+              <h4>{{ t("Version {version}", { version: upd.latest ?? "" }) }}</h4>
+              <div class="up-meta">
+                <span>{{ t("you have {current}", { current: upd.current }) }}</span>
+                <span v-if="updPhase === 'offer' && upd.size">{{ t("{size} MB", { size: updMb(upd.size) }) }}</span>
+                <span v-if="updPhase === 'command'">{{ t("installed with pipx or pip") }}</span>
+              </div>
             </div>
             <template v-if="updPhase === 'command'">
               <p>{{ t("Update with this command in a terminal, then restart the editor.") }}</p>
