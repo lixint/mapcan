@@ -85,10 +85,10 @@ async function submit() {
         <button class="link" @click="store.dialog = 'profile'">{{ store.meta?.user.name ? t("edit") : t("fill in profile") }}</button>
       </p>
     </template>
-    <div class="fd-actions">
+    <template #footer>
       <span class="spacer" />
       <button @click="emit('close')">{{ t("Cancel") }}</button>
       <button class="primary" :disabled="!canSubmit" @click="submit">{{ t("Release") }}</button>
-    </div>
+    </template>
   </Modal>
 </template>

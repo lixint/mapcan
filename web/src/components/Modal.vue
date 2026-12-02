@@ -27,6 +27,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         <button class="icon" :title="t('Close (Esc)')" @click="emit('close')"><Icon name="close" /></button>
       </header>
       <div class="modal-body"><slot /></div>
+      <footer v-if="$slots.footer" class="modal-foot"><slot name="footer" /></footer>
     </div>
   </div>
 </template>
