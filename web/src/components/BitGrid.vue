@@ -296,7 +296,13 @@ function runEdges(c: Cell) {
 /** A plain signal fills the cell; a bit field gets bars of its flags (::before) in the signal's color. */
 function cellStyle(c: Cell) {
   if (!c.owners.length) return {};
-  const sig = colorOf(c.owners[0]);
+  let sig = colorOf(c.owners[0]);
+  // The other signals are dimmed by mixing the colour with the panel, not by opacity: every cell with its own opacity
+  // is a layer of its own, and at a fractional screen scale thin seams show between the neighbouring layers
+  const sel = selectedSignal.value;
+  if (selectedBits.value.size > 0 && !(sel && c.owners.some((s) => samePath(s.path, sel.path)))) {
+    sig = `color-mix(in srgb, ${sig} 55%, var(--panel))`;
+  }
   return c.inField ? { "--sig": sig } : { "--sig": sig, backgroundColor: sig };
 }
 

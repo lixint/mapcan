@@ -547,12 +547,15 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
   cursor: crosshair; transition: filter 0.08s;
 }
 .bg-cell.empty { background-color: var(--grid-empty); }
-.bg-cell:not(.empty) { cursor: grab; border-radius: 0; padding-left: 0; padding-right: 0; }
+/* The inner cells of a block keep a hair of radius: with none, Chromium snaps their edges to pixels while the rounded
+   end cells are anti-aliased, and at a fractional screen scale the bottom edge of the block gets a step. The cell also
+   runs 1px under its neighbour, so no seam shows between them */
+.bg-cell:not(.empty) { cursor: grab; border-radius: 0.5px; padding-left: 0; padding-right: 0; }
+.bg-cell:not(.empty):not(.run-r):not(.field-bit) { margin-right: -1px; }
 .bg-cell.run-l { padding-left: 2px; border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
 .bg-cell.run-r { padding-right: 2px; border-top-right-radius: 8px; border-bottom-right-radius: 8px; }
 .bg-cell:hover { filter: brightness(0.94); }
 /* The selected signal keeps its colour and gets a ring; the other signals are dimmed */
-.bitgrid.has-selection .bg-cell:not(.empty):not(.selected),
 .bitgrid.has-selection .bg-label:not(.mine),
 .bitgrid.has-selection .bg-field-label:not(.mine) { opacity: 0.55; }
 .bg-cell.selected::after {
