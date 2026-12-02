@@ -238,7 +238,7 @@ input[readonly], textarea[readonly] { background: var(--bg); }
 .tree li.grp-rx::before { background: color-mix(in srgb, var(--warning) 55%, var(--line)); }
 
 /* ------------------------------------------------------------------ node editor */
-.node-editor { padding: 14px 18px 32px; display: flex; flex-direction: column; gap: 12px; max-width: 1100px; }
+.node-editor { container: ne / inline-size; padding: 14px 18px 32px; display: flex; flex-direction: column; gap: 12px; max-width: 1100px; }
 .ne-head { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
 .ne-head h2 { font-size: 18px; display: flex; align-items: center; gap: 8px; margin: 0; }
 .ne-id { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -283,10 +283,15 @@ button.icon .i { width: 14px; height: 14px; fill: none; stroke: currentColor; st
 .ne-split { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
 .ne-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .ne-side { position: sticky; top: 0; min-width: 0; max-height: calc(100vh - 110px); overflow-y: auto; }
-@media (max-width: 1000px) {
+/* The form goes under the layout by the width of the editor itself, not of the window: the tree takes ~320px of the
+   window, and the bit grid and the signal table need ~550px beside the 340px form */
+@container ne (max-width: 900px) {
   .ne-split { grid-template-columns: minmax(0, 1fr); }
   .ne-side { position: static; max-height: none; }
 }
+/* A table that does not fit scrolls inside its card; the bits and the types do not break in the middle */
+.card:has(> table.list) { overflow-x: auto; }
+table.list td.mono { white-space: nowrap; }
 .ne-head .i, .insp .i, .cap .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .ne-actions .icon { padding: 4px 6px; }
 table.list tr.sel td { background: var(--accent-soft); }
@@ -529,7 +534,7 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .mux-seg .mux-v { font-size: 11.5px; color: var(--muted); background: var(--hover); border-radius: 4px; padding: 0 5px; font-weight: 400; }
 .mux-seg button.on .mux-v { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .bitgrid {
-  display: grid; grid-template-columns: 52px repeat(8, minmax(58px, 1fr)); gap: 0; position: relative; user-select: none;
+  display: grid; grid-template-columns: 52px repeat(8, minmax(34px, 1fr)); gap: 0; position: relative; user-select: none;
 }
 /* Byte and bit numbers: a thin ruler, only the signals carry colour */
 .bg-byte, .bg-head.corner {
@@ -621,9 +626,9 @@ table.list .act { width: 1%; text-align: right; white-space: nowrap; }
 .bitgrid-info dd { margin: 0; }
 
 /* The heading of the layout: the frame's name as a chip, the free bits and the Grid / Ribbon switch on the right */
-.card > h3.layout-head { align-items: center; margin-bottom: 12px; min-height: 28px; }
+.card > h3.layout-head { align-items: center; flex-wrap: wrap; margin-bottom: 12px; min-height: 28px; }
 .layout-head .chip { font-family: var(--mono); font-size: 12px; font-weight: 400; padding: 1px 7px; background: var(--hover); border: 1px solid var(--line); border-radius: 5px; }
-.layout-head .layout-meta { margin-left: auto; display: flex; align-items: center; gap: 14px; font-weight: 400; }
+.layout-head .layout-meta { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; font-weight: 400; }
 .layout-head .free { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .layout-head .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .view-switch { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 6px; overflow: hidden; }

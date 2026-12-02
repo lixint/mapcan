@@ -129,7 +129,10 @@ test.describe("a map opened by mapcan serve", () => {
     expect(await cell(16).evaluate((e) => getComputedStyle(e, "::after").content)).toBe('""');
     expect(await cell(32).evaluate((e) => getComputedStyle(e, "::after").content)).toBe("none");
     await expect(cell(32)).not.toHaveClass(/\bselected\b/);
-    expect(await cell(32).evaluate((e) => getComputedStyle(e).opacity)).toBe("0.55");
+    // dimmed by mixing the colour with the panel: an opacity per cell leaves seams between the cells at a fractional scale
+    expect(await cell(32).evaluate((e) => getComputedStyle(e).opacity)).toBe("1");
+    expect(await cell(32).evaluate((e) => e.getAttribute("style"))).toContain("color-mix");
+    expect(await cell(16).evaluate((e) => e.getAttribute("style"))).not.toContain("color-mix");
     expect(await cell(16).locator(".grip").evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
   });
 
