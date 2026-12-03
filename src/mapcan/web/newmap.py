@@ -34,14 +34,18 @@ def new_map_text(template: str, title: str, author: str = "", github: str | None
     if doc_lang is None:
         raise ValueError(_("unknown language: {language}", language=lang))
     # The new map is written in the document language: Russian from the translations, otherwise English
-    return _map_text({"ru": _russian, "zh": _chinese}.get(doc_lang, _), doc_lang, template, title, author, github,
+    return _map_text({"ru": _russian, "zh": _chinese}.get(doc_lang, _english), doc_lang, template, title, author, github,
                      today or _dt.date.today())
 
 
 def _russian(msg: str, /, **kw) -> str:
     from ..locale.ru import RU
 
-    return _(RU.get(msg, msg), **kw)
+    return _english(RU.get(msg, msg), **kw)
+
+
+def _english(msg: str, /, **kw) -> str:
+    return msg.format(**kw) if kw else msg
 
 
 def _chinese(msg: str, /, **kw) -> str:

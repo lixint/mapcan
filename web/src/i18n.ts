@@ -12,7 +12,8 @@ export function interfaceLanguage(): InterfaceLanguage {
     const code = new URLSearchParams(window.location.search).get("ui_lang") ?? localStorage.getItem("mapcan-ui-language");
     if (code === "en" || code === "ru" || code === "zh") return code;
   } catch { /* use default */ }
-  return "zh";
+  const system = typeof navigator === "undefined" ? "en" : navigator.language.toLowerCase();
+  return system.startsWith("zh") ? "zh" : system.startsWith("ru") ? "ru" : "en";
 }
 
 export const uiLanguage = interfaceLanguage();
