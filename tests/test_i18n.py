@@ -197,3 +197,45 @@ def test_any_iso_language():
     assert res.map is None
     res, _ = run(one_bus(frame).replace("  language: ru", "  language: german"))
     assert res.map is None
+
+
+def test_chinese_frontend_catalogs():
+    for src in (WEB, FORMS):
+        ru = _catalog(src)
+        zh = json.loads((src / "locale" / "zh.json").read_text(encoding="utf-8"))
+        assert set(zh) == set(ru)
+        assert all(_fields(k) == _fields(v) for k, v in zh.items())
+
+
+def test_chinese_backend_catalog(monkeypatch):
+    from mapcan.i18n import _ as translate
+    from mapcan.locale.zh import ZH
+
+    assert set(ZH) <= set(RU)
+    assert all(_fields(k) == _fields(v) for k, v in ZH.items())
+    monkeypatch.setenv("MAPCAN_UI_LANG", "zh-CN")
+    assert translate("signal {name!r} has no description", name="rpm") == "信号 'rpm' 缺少描述"
+    assert translate("untranslated example") == "untranslated example"
+    monkeypatch.setenv("MAPCAN_UI_LANG", "en")
+    assert translate("signal {name!r} has no description", name="rpm") == "signal 'rpm' has no description"
+
+
+def test_chinese_documents(tmp_path):
+    from mapcan.docmodel import LABELS
+    from mapcan.validate import validate_text
+    from mapcan.web.newmap import new_map_text
+
+    assert set(LABELS["zh"]) == set(LABELS["en"])
+    assert all(_fields(LABELS["en"][k]) == _fields(v) for k, v in LABELS["zh"].items())
+    source = new_map_text("can", "整机通讯协议", lang="zh")
+    result, report = validate_text(source)
+    assert result.map is not None and report.errors == 0
+    assert result.map.document.language == "zh"
+    p = tmp_path / "mapcan.yaml"
+    p.write_text(source, encoding="utf-8")
+    with TestClient(create_app(EditorSession(p))) as c:
+        for fmt in ("html", "md"):
+            response = c.get(f"/api/export/{fmt}?lang=zh")
+            assert response.status_code == 200
+            assert "整机通讯协议" in response.text
+            assert "节点寻址" in response.text
