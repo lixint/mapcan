@@ -252,3 +252,28 @@ def test_relocate_signal_move_copy_and_order():
     assert frames[0]["signals"][1]["start_bit"] == 0
     with pytest.raises(OpError):
         _edit(source, [{**op, "destination": ["buses", 1, "frames", 0, "signals"]}])
+
+
+def test_batch_frame_detach_then_delete_keeps_unselected_frame():
+    source = """buses:
+  - name: can0
+    frames:
+      - {name: keep, id: 0x123}
+    devices:
+      - name: vcu
+        frames:
+          - {name: a, id: 0x124, receivers: [bms]}
+          - {name: b, id: 0x125, receivers: [bms]}
+"""
+    bp = ["buses", 0]
+    dp = [*bp, "devices", 0, "frames"]
+    dest = [*bp, "frames"]
+    ops = [{"op": "remove", "path": [*dp, i, "receivers"]} for i in (0, 1)]
+    ops += [{"op": "relocate_frame", "path": [*dp, i], "destination": dest} for i in (1, 0)]
+    detached = _edit(source, ops)
+    bus = make_yaml(detached).load(detached)["buses"][0]
+    assert [f["name"] for f in bus["frames"]] == ["keep", "b", "a"]
+    assert not bus["devices"][0]["frames"]
+    assert all("receivers" not in f for f in bus["frames"])
+    deleted = _edit(detached, [{"op": "remove", "path": [*dest, i]} for i in (2, 1)])
+    assert [f["name"] for f in make_yaml(deleted).load(deleted)["buses"][0]["frames"]] == ["keep"]

@@ -885,16 +885,11 @@ function peerLabel(name: string): string {
   const d = (getAt(data.value, path.value.slice(0, 2))?.devices ?? []).find((x: any) => x?.name === name);
   return d ? deviceLabel(d, lang.value) : name;
 }
-/** Every message of the bus once, those of its devices too: by CAN ID, a frame described at its sender wins over a copy at a receiver. */
+/** Every actual frame definition on the bus, including duplicate-ID definitions that may need cleanup. */
 const busFrames = computed(() => {
   if (kind.value !== "bus") return [];
-  const seen = new Map<string, ResolvedFrame>();
-  for (const f of (store.state?.resolved?.frames ?? []).filter((x) => x.path[1] === path.value[1])) {
-    const key = f.can_id != null ? `${f.can_id}:${f.extended}` : pathKey(f.path);
-    const old = seen.get(key);
-    if (!old || (old.direction === "rx" && f.direction !== "rx")) seen.set(key, f);
-  }
-  return [...seen.values()].sort((a, b) => (a.can_id ?? Infinity) - (b.can_id ?? Infinity)).map((f) => {
+  return [...resolvedFrames.value.values()].filter(f=>samePath(f.path.slice(0,2),path.value))
+    .sort((a,b)=>(a.can_id??Infinity)-(b.can_id??Infinity) || a.name.localeCompare(b.name)).map((f) => {
     const nd = getAt(data.value, f.path);
     return { path: f.path, name: f.name, label: displayName(nd, lang.value), id: hex(f.can_id, f.extended ? 8 : 3),
       type: nd?.canopen ?? "raw", desc: txt(nd?.description, lang.value), n: f.signals.length,
@@ -914,7 +909,7 @@ function checkAllBusFrames(e:Event){
 }
 watch(()=>[store.state?.session_id,store.state?.version,pathKey(path.value),readonly.value],()=>{
   if(!batchFrameBusy.value) checkedFrameKeys.value=[];
-});
+},{flush:"sync"});
 const batchDetachPreview=computed(()=>{
   const frames=checkedBusFrames.value;
   const associated=frames.filter(f=>frameAssociated(f.path));
