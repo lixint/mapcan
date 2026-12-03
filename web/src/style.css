@@ -1075,3 +1075,14 @@ h2 .renamable.secondary { color: var(--muted); }
 .dd-timing input { flex: none; margin: 2px 0 0; width: 16px; height: 16px; }
 .tline2.frame-identifiers { flex-wrap: wrap; gap: 2px 8px; white-space: normal; }
 .tline2.frame-identifiers .mono { overflow-wrap: anywhere; }
+
+.assignment-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.assignment-list { max-height: 44vh; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
+.assignment-row { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 6px 10px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.assignment-row:last-child { border-bottom: 0; }
+.assignment-row:hover { background: var(--hover); }
+.assignment-row input,.assignment-option input { width: 16px; height: 16px; margin: 0; flex: none; }
+.assignment-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.assignment-row small { display: block; color: var(--muted); }
+.assignment-list > p { padding: 10px; }
+.assignment-option { display: flex; gap: 8px; align-items: flex-start; }

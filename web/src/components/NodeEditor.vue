@@ -31,6 +31,7 @@ import ValueTable from "./ValueTable.vue";
 import { t } from "../i18n";
 import { protocolConversionOps, decodeJ1939, type BusProtocol } from "../protocolConversion";
 import { linkedFrameOps, physicalRange, encodeJ1939 } from "../linkedFrame";
+import { assignableFrame, planAssignment } from "../frameAssignment";
 
 
 const path = computed<Path>(() => store.selected);
@@ -723,6 +724,91 @@ function addReceiver(name: string) {
   void actions.apply([{ op: "set", path: [...framePath.value, "receivers"], value: [...writtenReceivers.value, name] }]);
 }
 
+// Existing-frame assignment dialog: one transaction for all selected frames.
+const assignment = ref<{ bus: Path; target: string; single: boolean; selected: string[]; version: number; session: number } | null>(null);
+const assignmentQuery = ref("");
+const assignmentRewrite = ref(false);
+const assignmentBusy = ref(false);
+const assignmentDevices = computed((): {key:string;path:Path;name:string;label:string}[] => {
+  const a = assignment.value;
+  if (!a) return [];
+  const bus = getAt(data.value, a.bus);
+  return (bus?.devices ?? []).map((d: any, i: number) => ({
+    key: String(i), path: [...a.bus, "devices", i], name: d.name,
+    label: deviceLabel(d, lang.value) + (bus.protocol === "j1939" && d.address != null ? " · SA " + hex(d.address, 2) : ""),
+  }));
+});
+const assignmentTarget = computed<Path | null>(() => {
+  const a = assignment.value;
+  return !a ? null : a.target === "" ? a.bus : assignmentDevices.value.find(d => d.key === a.target)?.path ?? null;
+});
+const assignmentCandidates = computed(() => {
+  const a = assignment.value;
+  if (!a) return [];
+  const target = assignmentDevices.value.find(d => d.key === a.target)?.name;
+  return [...resolvedFrames.value.values()].filter(r => samePath(r.path.slice(0,2), a.bus)
+    && assignableFrame(getAt(data.value, r.path), r) && (a.single ? a.selected.includes(pathKey(r.path)) : r.sender !== target))
+    .map(r => ({ key: pathKey(r.path), path: r.path, name: r.name, label: displayName(getAt(data.value,r.path), lang.value),
+      id: hex(r.can_id, r.extended ? 8 : 3), sender: r.sender ?? t("outside the map") }))
+    .sort((a,b) => a.id.localeCompare(b.id) || a.name.localeCompare(b.name));
+});
+const assignmentVisible = computed(() => {
+  const q = assignmentQuery.value.trim().toLowerCase();
+  return assignmentCandidates.value.filter(r => [r.name,r.label,r.id,r.sender].join(" ").toLowerCase().includes(q));
+});
+const assignmentPreview = computed(() => {
+  const a = assignment.value, target = assignmentTarget.value;
+  if (!a || !target || !a.selected.length) return { plan: null, error: "" };
+  const selected = a.selected.map(k => assignmentCandidates.value.find(r => r.key === k)?.path);
+  if (selected.some(p => !p)) return { plan: null, error: t("The selected frame is unavailable.") };
+  try {
+    return { plan: planAssignment(data.value, a.bus, selected as Path[], target, resolvedFrames.value, assignmentRewrite.value), error: "" };
+  } catch (e) { return { plan: null, error: e instanceof Error ? e.message : String(e) }; }
+});
+const assignmentIsJ1939 = computed(() => assignment.value && getAt(data.value, assignment.value.bus)?.protocol === "j1939");
+function openAssignment(single: boolean) {
+  const state = store.state;
+  const fp = single ? framePath.value : null;
+  const bp = (fp ?? path.value).slice(0,2);
+  if (!state || !state.resolved || readonly.value) return;
+  if (state.included.some(part => startsWith(part.path,bp) || startsWith(bp,part.path))) {
+    toast(t("Frame reassignment on a bus with included files is not supported yet.")); return;
+  }
+  const rf = fp ? resolvedFrames.value.get(pathKey(fp)) : undefined;
+  if (single && (!fp || !rf || !assignableFrame(getAt(data.value,fp),rf))) {
+    toast(t("The selected frame cannot be reassigned automatically.")); return;
+  }
+  const bus = getAt(data.value,bp);
+  const index = single ? (bus.devices ?? []).findIndex((d: any) => d.name === rf?.sender) : Number(path.value[3]);
+  assignmentQuery.value = ""; assignmentRewrite.value = false;
+  assignment.value = { bus: bp, target: index < 0 ? "" : String(index), single,
+    selected: fp ? [pathKey(fp)] : [], version: state.version, session: state.session_id };
+}
+function closeAssignment() { if (!assignmentBusy.value) assignment.value = null; }
+function assignmentSelectVisible() {
+  if (assignment.value) assignment.value.selected = [...new Set([...assignment.value.selected, ...assignmentVisible.value.map(r => r.key)])];
+}
+async function submitAssignment() {
+  const a = assignment.value, target = assignmentTarget.value, plan = assignmentPreview.value.plan;
+  if (!a || !target || !plan || assignmentBusy.value) return;
+  if (store.state?.version !== a.version || store.state?.session_id !== a.session) {
+    toast(t("The map changed. Please reopen frame reassignment.")); closeAssignment(); return;
+  }
+  assignmentBusy.value = true;
+  try {
+    if (await actions.apply(plan.ops)) {
+      assignment.value = null;
+      await actions.select(target);
+      toast(t("{n} frame(s) assigned.", { n: a.selected.length }), "info");
+    }
+  } finally { assignmentBusy.value = false; }
+}
+function assignmentEscape(e: KeyboardEvent) {
+  if (e.key === "Escape" && assignment.value) { e.preventDefault(); e.stopImmediatePropagation(); closeAssignment(); }
+}
+onMounted(() => window.addEventListener("keydown", assignmentEscape, true));
+onBeforeUnmount(() => window.removeEventListener("keydown", assignmentEscape, true));
+
 // The inspector's sections fold like an accordion: one is open, the first by default; each kind remembers its own
 const openSections = ref<Record<string, string>>({});
 const sectionName = (title: string | undefined) => title ?? "General";
@@ -1018,6 +1104,7 @@ async function setSelector(e: Event) {
         </div>
       </div>
       <div class="ne-actions">
+        <button v-if="head.kind === 'frame' && !readonly && rframe && assignableFrame(head.node, rframe)" class="small" @click="openAssignment(true)">{{ t("Assign sending node") }}</button>
         <button v-if="headRef" class="icon" :title="t('Copy path {path}', { path: headRef })"
                 :aria-label="t('Copy path {path}', { path: headRef })" @click="copyRefPath(headRef)">
           <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1" /></svg>
@@ -1195,6 +1282,7 @@ async function setSelector(e: Event) {
           <button v-if="!readonly && canopen" class="small"
                   :title="sdoOn ? t('SDO frames of the device are added automatically while its dictionary has objects') : ''"
                   @click="toggleSdo">{{ sdoOn ? t("Disable SDO") : t("Enable SDO") }}</button>
+          <button v-if="!readonly" class="small" @click="openAssignment(false)">+ {{ t("Add existing transmit frames") }}</button>
           <button v-if="!readonly" class="small" @click="addFrame(path)">+ {{ t("Frame") }}</button>
         </span>
       </h3>
@@ -1452,5 +1540,53 @@ async function setSelector(e: Event) {
     </div>
 
     </template>
+    <Teleport to="body">
+      <div v-if="assignment" class="modal-backdrop" @click.self="closeAssignment">
+        <section class="modal" role="dialog" aria-modal="true" :aria-label="t('Assign sending node')">
+          <header><h3>{{ assignment.single ? t("Assign sending node") : t("Add existing transmit frames") }}</h3>
+            <button class="icon" :aria-label="t('Cancel')" @click="closeAssignment">×</button></header>
+          <div class="modal-body">
+            <label class="field"><span class="field-label">{{ t("Sending node") }}</span>
+              <select v-model="assignment.target" :disabled="!assignment.single || assignmentBusy">
+                <option v-if="assignment.single" value="">{{ t("Unassigned (bus frame)") }}</option>
+                <option v-for="d in assignmentDevices" :key="d.key" :value="d.key">{{ d.label }}</option>
+              </select>
+            </label>
+            <template v-if="!assignment.single">
+              <input v-model="assignmentQuery" type="search" :placeholder="t('Search frame, CAN ID or sender…')" />
+              <div class="assignment-tools">
+                <button type="button" @click="assignmentSelectVisible">{{ t("Select visible frames") }}</button>
+                <button type="button" @click="assignment.selected = []">{{ t("Clear selection") }}</button>
+              </div>
+            </template>
+            <div class="assignment-list">
+              <label v-for="f in assignmentVisible" :key="f.key" class="assignment-row">
+                <input v-if="!assignment.single" v-model="assignment.selected" type="checkbox" :value="f.key" :disabled="assignmentBusy" />
+                <span><b>{{ f.label }}</b><small>{{ f.name }} · {{ f.sender }}</small></span>
+                <code>{{ f.id }}</code>
+              </label>
+              <p v-if="!assignmentVisible.length" class="muted">{{ t("No eligible frames.") }}</p>
+            </div>
+            <label v-if="assignmentIsJ1939 && assignment.target !== ''" class="assignment-option">
+              <input v-model="assignmentRewrite" type="checkbox" :disabled="assignmentBusy" />
+              <span>{{ t("Allow CAN ID changes to match the target source address") }}</span>
+            </label>
+            <p v-if="assignmentPreview.error" class="banner error">{{ assignmentPreview.error }}</p>
+            <template v-if="assignmentPreview.plan">
+              <p v-if="assignmentPreview.plan.inferredAddress != null" class="banner warning">{{ t("Set the target node source address to {sa}.", { sa: hex(assignmentPreview.plan.inferredAddress, 2) }) }}</p>
+              <div v-if="assignmentPreview.plan.changes.length" class="banner warning">
+                <p>{{ t("The following CAN IDs will change:") }}</p>
+                <div v-for="c in assignmentPreview.plan.changes" :key="c.name">{{ c.name }}: <code>{{ hex(c.from,8) }} → {{ hex(c.to,8) }}</code></div>
+              </div>
+            </template>
+            <p class="muted">{{ t("Move existing frames without duplicating them. Keep receivers except the new sender. One undo step.") }}</p>
+          </div>
+          <footer class="modal-foot"><span class="note">{{ t("{n} frame(s) selected", { n: assignment.selected.length }) }}</span>
+            <button @click="closeAssignment" :disabled="assignmentBusy">{{ t("Cancel") }}</button>
+            <button class="primary" :disabled="!assignmentPreview.plan || assignmentBusy" @click="submitAssignment">{{ t("Assign frames") }}</button>
+          </footer>
+        </section>
+      </div>
+    </Teleport>
   </div>
 </template>
