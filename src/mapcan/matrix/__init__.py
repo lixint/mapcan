@@ -186,6 +186,8 @@ def _native_message(d, locations, zh):
         if node[:n] in locations:
             loc, row, signal = locations[node[:n]]
             field = node[n] if n < len(node) else ""
+            if n == 2:
+                return f"{loc()}: {d.message} [{d.code}]"
             columns = {"name": (7,) if signal else (0,), "title": (7,) if signal else (0,),
                        "description": (8,) if signal else (7,), "id": (2,), "pgn": (2,), "priority": (2,),
                        "destination": (2,), "extended": (1, 2), "length": (6,), "cycle_ms": (5,),
@@ -208,7 +210,6 @@ def _native_message(d, locations, zh):
 
 
 def _read_signal(row, used, loc, warnings, motorola, zh):
-    where = loc()
     original = _string(row[7])
     name = _name(original, used, "Signal")
     start, length = (_read_cell(row, i, _int, loc, zh) for i in (10, 13))
@@ -246,8 +247,6 @@ def _read_signal(row, used, loc, warnings, motorola, zh):
         warnings.append(f"{loc(*(i for i in (11, 12, 24) if row[i] not in (None, '')))}: " +
                         ("模板专用字段已保留在备注中" if zh else "Excel-only fields retained in remarks"))
     low, high = bits.raw_range(length, rep == "twos_complement")
-    if rep == "float":
-        low, high = -math.inf, math.inf
     physical = sorted((low * factor + offset, high * factor + offset))
     for index, key in ((17, "min"), (18, "max")):
         value = _read_cell(row, index, _float, loc, zh)
@@ -270,8 +269,6 @@ def _read_signal(row, used, loc, warnings, motorola, zh):
             meta[key] = raw
     raw_init = row[21]
     if raw_init not in (None, ""):
-        if rep == "float":
-            raise ValueError(f"{where}: floating-point hexadecimal initial values need explicit interpretation")
         raw = _read_cell(row, 21, _int, loc, zh)
         if rep == "twos_complement" and 0 <= raw < (1 << length) and raw > high:
             raw -= 1 << length
@@ -389,6 +386,7 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                 except (TypeError, ValueError, OverflowError) as e:
                     raise ValueError(f"{where}: {e}") from e
             if frame_ids:
+                origins[id(bus)] = (_location(ws.title, 1, (None,) * 31, ws.title, zh), header, False)
                 # A sheet containing only extended frames is treated as J1939.
                 # Mixed and standard-ID sheets retain explicit CAN IDs, avoiding
                 # any forced J1939 interpretation of standard frames.
@@ -441,10 +439,13 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
     locations = {}
     for bi, bus in enumerate(buses):
         bp = ("buses", bi)
+        locations[bp] = origins[id(bus)]
         frame_lists = [(bp + ("frames",), bus["frames"])]
         frame_lists.extend((bp + ("devices", di, "frames"), dev["frames"])
                            for di, dev in enumerate(bus["devices"]))
         for prefix, frames in frame_lists:
+            if len(prefix) > 3 and frames:
+                locations[prefix[:-1]] = origins[id(frames[0])]
             for fi, frame in enumerate(frames):
                 fp = prefix + (fi,)
                 locations[fp] = origins[id(frame)]

@@ -41,7 +41,7 @@ const DOCUMENTS: ExportItem[] = [
   { fmt: "html", label: "HTML", preview: "html" },
   { fmt: "md", label: "Markdown", preview: "md" },
   { fmt: "xlsx", label: "Excel", hint: ".xlsx" },
-  { fmt: "xlsx-matrix", label: "Excel (Communication Matrix)", hint: ".xlsx" },
+  { fmt: "xlsx-matrix", label: N_("Excel (Communication Matrix)"), hint: ".xlsx" },
 ];
 const DEV: ExportItem[] = [
   { fmt: "dbc", label: "DBC", hint: ".zip" },

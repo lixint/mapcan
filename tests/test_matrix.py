@@ -1,7 +1,7 @@
 """Synthetic matrix tests; no private protocol data is stored in the repository."""
 from openpyxl import Workbook, load_workbook
 
-from mapcan.matrix import HEADERS, export_matrix, import_matrix
+from mapcan.matrix import HEADERS, export_matrix, import_matrix, inspect_sheets
 from mapcan.validate import validate_text
 
 
@@ -53,7 +53,7 @@ def test_matrix_rejects_wrong_header(tmp_path):
     wb = Workbook()
     wb.active.append(["Not a communication matrix"])
     wb.save(path)
-    with pytest.raises(ValueError, match="No communication matrix"):
+    with pytest.raises(ValueError, match=r"Sheet!A1"):
         import_matrix(path)
 
 
@@ -87,3 +87,79 @@ def test_pgn_derived_from_id_not_column_d(tmp_path):
         assert [exported["CAN0"].cell(i, 4).value for i in (2, 3, 4)] == ["0xEA00", "0xF123", "0x1F234"]
     finally:
         exported.close()
+
+
+def _make_matrix_sheet(ws, signal="TestSignal", maximum=3, invalid=None):
+    ws.append(HEADERS)
+    ws.append(["TestFrame", "Normal", "0x123", None, "Cycle", 20, 8])
+    r = [None] * 31
+    r[7:28] = [signal, "测试", "Intel", 0, None, None, 2, "Unsigned", 1, 0,
+               0, maximum, "0x0", "0x3", "0x0", invalid, None, None, None, None, None]
+    ws.append(r)
+
+
+def test_matrix_requires_explicit_sheet_selection(tmp_path):
+    import pytest
+
+    path = tmp_path / "multi.xlsx"
+    wb = Workbook()
+    wb.active.title = "CAN0"
+    _make_matrix_sheet(wb.active)
+    _make_matrix_sheet(wb.create_sheet("CAN1"))
+    wb.create_sheet("Notes").append(["Revision history"])
+    wb.save(path)
+    assert inspect_sheets(path) == [
+        {"name": "CAN0", "compatible": True},
+        {"name": "CAN1", "compatible": True},
+        {"name": "Notes", "compatible": False},
+    ]
+    with pytest.raises(ValueError, match="请选择"):
+        import_matrix(path)
+    with pytest.raises(ValueError, match="工作表选择"):
+        import_matrix(path, sheets=[])
+    with pytest.raises(ValueError, match="工作表选择"):
+        import_matrix(path, sheets=["Missing"])
+    with pytest.raises(ValueError, match="Notes!A1"):
+        import_matrix(path, sheets=["Notes"])
+    source, _ = import_matrix(path, sheets=["CAN1"])
+    res, report = validate_text(source)
+    assert not report.errors and len(res.map.buses) == 1
+    assert res.map.buses[0].title == "CAN1"
+    source, _ = import_matrix(path, sheets=["CAN0", "CAN1"])
+    res, report = validate_text(source)
+    assert not report.errors and len(res.map.buses) == 2
+
+
+def test_matrix_warning_has_original_cell_and_names(tmp_path):
+    path = tmp_path / "warning.xlsx"
+    wb = Workbook()
+    wb.active.title = "CAN0"
+    _make_matrix_sheet(wb.active, signal="Status", maximum=15)
+    wb.save(path)
+    _, warnings = import_matrix(path, lang="zh")
+    assert any("CAN0!S3" in w and "TestFrame / Status" in w and "15" in w and "0～3" in w
+               for w in warnings)
+
+
+def test_matrix_native_validation_has_original_cells(tmp_path):
+    path = tmp_path / "invalid_range.xlsx"
+    wb = Workbook()
+    wb.active.title = "CAN0"
+    _make_matrix_sheet(wb.active, signal="Status", maximum=3, invalid="0x3")
+    wb.save(path)
+    _, warnings = import_matrix(path, lang="zh")
+    assert any("CAN0!W3" in w and "TestFrame / Status" in w and "invalid-in-range" in w
+               and "0x3" in w and "R3" in w and "S3" in w for w in warnings)
+
+
+def test_matrix_bad_cell_reports_exact_location(tmp_path):
+    import pytest
+
+    path = tmp_path / "bad_cell.xlsx"
+    wb = Workbook()
+    wb.active.title = "CAN0"
+    _make_matrix_sheet(wb.active)
+    wb.active["K3"] = "not a number"
+    wb.save(path)
+    with pytest.raises(ValueError, match=r"CAN0!K3.*TestFrame / TestSignal"):
+        import_matrix(path, lang="zh")

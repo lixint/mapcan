@@ -285,7 +285,7 @@ const fmtDate = (s: number) => new Date(s * 1000).toLocaleString("en-US", { date
       <span class="note">{{ importing && name.trim() ? importTarget : fullPath }}</span>
       <button v-if="canBrowse" :disabled="store.busy" :title="t('Choose with the system file dialog')" @click="browse">{{ t("Browse…") }}</button>
       <button @click="emit('close')">{{ t("Cancel") }}</button>
-      <button class="primary" :disabled="!name.trim() || store.busy || inspecting || (matrix && inspectedPath === fullPath && !selectedSheets.length)" @click="submit">{{ t(matrix && inspectedPath !== fullPath ? "Read worksheets" : ACTION[mode]) }}</button>
+      <button class="primary" :disabled="!name.trim() || store.busy || inspecting || (matrix && inspectedPath === fullPath && !selectedSheets.length)" @click="submit">{{ t(matrix && inspectedPath !== fullPath ? N_("Read worksheets") : ACTION[mode]) }}</button>
     </template>
   </Modal>
 </template>
