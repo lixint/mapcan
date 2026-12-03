@@ -116,7 +116,7 @@ export const addDeviceInFile = exclusive(async function addDeviceInFile(busPath:
 });
 
 /** A new frame is not selected: the bus/device stays selected, and the frame appears in the Frames list. */
-export const addFrame = exclusive(function addFrame(ownerPath: Path, select = false): Promise<boolean> {
+export const addFrame = exclusive<[ownerPath: Path, select?: boolean]>(function addFrame(ownerPath: Path, select: boolean = false): Promise<boolean> {
   const owner = getAt(data(), ownerPath);
   const bus = busOf(ownerPath);
   const isDevice = ownerPath.length === 4;
