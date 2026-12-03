@@ -602,7 +602,7 @@ async function confirmFrameDelete(fp:Path) {
   if(frameAssociated(fp)) { toast(t("Detach all node associations before deleting this frame.")); return; }
   const answer=await askUser(t("Delete frame"),t("Delete {name}?",{name:getAt(data.value,fp)?.name ?? ""}),
     [{label:t("Cancel"),value:"cancel"},{label:t("Delete"),value:"ok",kind:"danger"}]);
-  if(answer==="ok" && version===store.state?.version && session===store.state?.session_id) await removeNode(fp);
+  if(answer==="ok" && version===store.state?.version && session===store.state?.session_id && !store.state?.readonly && !store.busy) await removeNode(fp);
 }
 const childFrames = computed(() => {
   if (kind.value !== "device" && kind.value !== "bus") return [];

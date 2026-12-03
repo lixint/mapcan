@@ -1,5 +1,5 @@
 // A frame definition and its node associations are separate editing operations.
-import { getAt, samePath, type Data } from "./model";
+import { getAt, type Data } from "./model";
 import type { Op, Path, ResolvedFrame } from "./types";
 import { assignableFrame, assertFrameStructureCompatible } from "./frameAssignment";
 import { N_, t } from "./i18n";

@@ -383,7 +383,7 @@ export function canDetachFrame(path: Path, mode: DetachMode, device?: string): b
       !(store.state?.included ?? []).some(part=>startsWith(part.path,bp)||startsWith(bp,part.path)));
   } catch { return false; }
 }
-export const detachFrame = exclusive<[path:Path,mode:DetachMode,device?:string]>(async function detachFrame(path,mode,device) {
+export const detachFrame = exclusive<[path:Path,mode:DetachMode,device?:string]>(async function detachFrame(path:Path,mode:DetachMode,device?:string): Promise<boolean> {
   if (store.state?.readonly || store.busy) return false;
   try {
     const ops = detachFrameOps(data(),path,resolvedFrames.value.get(pathKey(path)),mode,device);
@@ -410,12 +410,16 @@ export function canRemove(path: Path): boolean {
 
 /** Deleting without confirmation: Ctrl+Z undoes it. */
 export async function removeNode(path: Path): Promise<boolean> {
+  if (store.state?.readonly || store.busy) return false;
   if (nodeKind(path) === "frame" && frameAssociated(path)) {
     toast(t("Detach all node associations before deleting this frame.")); return false;
   }
   if (nodeKind(path) === "device") {
     const d=getAt(data(),path), bp=path.slice(0,2);
-    if ((d?.frames ?? []).length || [...resolvedFrames.value.values()].some(r=>samePath(r.path.slice(0,2),bp)&&(r.sender===d?.name||r.receivers.includes(d?.name)))) {
+    const bus=busOf(path);
+    const written=[...(bus?.frames ?? []),...(bus?.devices ?? []).flatMap((n:Data)=>n.frames ?? [])];
+    if ((d?.frames ?? []).length || written.some(f=>f?.sender===d?.name || (Array.isArray(f?.receivers)&&f.receivers.includes(d?.name))) ||
+        [...resolvedFrames.value.values()].some(r=>samePath(r.path.slice(0,2),bp)&&(r.sender===d?.name||r.receivers.includes(d?.name)))) {
       toast(t("Detach the node from all frames before deleting it.")); return false;
     }
   }
@@ -449,7 +453,7 @@ export function installDeleteShortcut(): void {
     if (document.querySelector(".modal-backdrop") || !store.state?.data || store.state.readonly || store.busy) return;
     if (store.tab !== "editor") return;
     const path = store.selected;
-    if (path.length < 2 || typeof path[path.length - 1] !== "number" ) return;
+    if (path.length < 2 || typeof path[path.length - 1] !== "number") return;
     e.preventDefault();
     void removeSelected();
   });
