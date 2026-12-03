@@ -27,6 +27,11 @@ function signature(data: Data, owner: Path, name: string): string {
   const s = effectiveStructure(data, owner, name);
   return s ? JSON.stringify([s.kind ?? "enum", Object.entries(s.values ?? {}).sort(([a],[b]) => a.localeCompare(b))]) : "";
 }
+export function assertFrameStructureCompatible(data: Data, frame: Data, owner: Path, target: Path): void {
+  if (!samePath(owner,target)) for (const name of refs(frame.signals ?? []))
+    if (signature(data,owner,name) !== signature(data,target,name))
+      fail(N_("Frame {name} uses a different value structure at the destination: {structure}."),{name:frame.name,structure:name});
+}
 export function planAssignment(data: Data, bp: Path, selected: Path[], target: Path,
                                resolved: ReadonlyMap<string, ResolvedFrame>, rewriteSA = false): AssignmentPlan {
   const bus = getAt(data, bp);
@@ -43,9 +48,7 @@ export function planAssignment(data: Data, bp: Path, selected: Path[], target: P
     if (!samePath(path.slice(0,2),bp) || !rf || !assignableFrame(f,rf))
       fail(N_("Frame {name} cannot be reassigned automatically."), {name:f?.name ?? pathKey(path)});
     const owner = path.slice(0,-2);
-    if (!samePath(owner,target)) for (const name of refs(f.signals ?? []))
-      if (signature(data,owner,name) !== signature(data,target,name))
-        fail(N_("Frame {name} uses a different value structure at the destination: {structure}."),{name:f.name,structure:name});
+    assertFrameStructureCompatible(data,f,owner,target);
     return {path,f,rf,owner};
   });
   const other = [...resolved.values()].filter(r => samePath(r.path.slice(0,2),bp) && !chosen.has(pathKey(r.path)));

@@ -595,5 +595,15 @@
   "Manage node communication": "Управлять обменом устройства",
   "Delete node {name} and its owned frames? Check references from other frames after deletion.": "Удалить устройство {name} и его кадры? После удаления проверьте ссылки из других кадров.",
   "Remove this receive relationship? The original frame is kept.": "Удалить связь приёма? Исходный кадр сохранится.",
-  "Delete {name}?": "Удалить {name}?"
+  "Delete {name}?": "Удалить {name}?",
+  "Resolve the frame before changing its node associations.": "Сначала разрешите кадр, затем меняйте связи с узлами.",
+  "This protocol-specific frame cannot be detached from its owning node automatically.": "Этот специальный кадр нельзя автоматически отвязать от его узла.",
+  "Detach all node associations before deleting this frame.": "Перед удалением кадра отсоедините все связи с узлами.",
+  "Detach the node from all frames before deleting it.": "Перед удалением узла отсоедините его от всех кадров.",
+  "Detach frame associations": "Отсоединить связи кадра",
+  "Detach sending relationship": "Отсоединить передачу",
+  "Detach receiving relationship": "Отсоединить приём",
+  "Detach all sending and receiving relationships? The frame and its signals are kept.": "Отсоединить все связи передачи и приёма? Кадр и сигналы сохранятся.",
+  "Detach this node from the frame? The frame and its signals are kept.": "Отсоединить этот узел от кадра? Кадр и сигналы сохранятся.",
+  "Delete node {name}? All frame associations must be detached first.": "Удалить узел {name}? Сначала отсоедините все связи кадров."
 }

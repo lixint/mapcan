@@ -1,9 +1,10 @@
 // Structural edits: add / delete / duplicate a node.
 
 import { actions, askText, includedPath, lang, resolvedFrames, store, toast, viewData } from "./store";
-import { allFrameNames, freeByte, getAt, HISTORY_PATH, isCanopen, nodeKind, pathKey, txt, uniqueName, type Data, type NodeKind } from "./model";
+import { allFrameNames, freeByte, getAt, HISTORY_PATH, isCanopen, nodeKind, pathKey, samePath, startsWith, txt, uniqueName, type Data, type NodeKind } from "./model";
 import type { Op, Path } from "./types";
 import { t } from "./i18n";
+import { detachFrameOps, frameHasAssociations, type DetachMode } from "./frameDetach";
 import { dictionary, newSdoFrames } from "./od";
 
 // The map together with its included files: their nodes are edited here too, and the server writes each edit
@@ -370,12 +371,54 @@ export function stopReceiving(framePath: Path, device: string): Promise<boolean>
     : { op: "remove", path: [...framePath, "receivers"] }]);
 }
 
+/** Read-time and write-time checks share the same association policy. */
+export function frameAssociated(path: Path): boolean {
+  return frameHasAssociations(data(),path,resolvedFrames.value.get(pathKey(path)));
+}
+export function canDetachFrame(path: Path, mode: DetachMode, device?: string): boolean {
+  try {
+    const ops = detachFrameOps(data(),path,resolvedFrames.value.get(pathKey(path)),mode,device);
+    const bp=path.slice(0,2);
+    return ops.length > 0 && (!ops.some(o=>o.op==="relocate_frame") ||
+      !(store.state?.included ?? []).some(part=>startsWith(part.path,bp)||startsWith(bp,part.path)));
+  } catch { return false; }
+}
+export const detachFrame = exclusive<[path:Path,mode:DetachMode,device?:string]>(async function detachFrame(path,mode,device) {
+  if (store.state?.readonly || store.busy) return false;
+  try {
+    const ops = detachFrameOps(data(),path,resolvedFrames.value.get(pathKey(path)),mode,device);
+    const bp=path.slice(0,2);
+    if (!ops.length) return false;
+    if (ops.some(o=>o.op==="relocate_frame") &&
+        (store.state?.included ?? []).some(part=>startsWith(part.path,bp)||startsWith(bp,part.path))) {
+      toast(t("Frame reassignment on a bus with included files is not supported yet.")); return false;
+    }
+    const name=getAt(data(),path)?.name;
+    const wasSelected=samePath(store.selected,path);
+    const ok=await actions.apply(ops);
+    if (ok && wasSelected) {
+      const rf=[...resolvedFrames.value.values()].find(r=>samePath(r.path.slice(0,2),bp)&&r.name===name);
+      actions.select(rf?.path ?? bp);
+    }
+    return ok;
+  } catch(e) { toast(e instanceof Error?e.message:String(e)); return false; }
+});
+
 export function canRemove(path: Path): boolean {
   return !["document", "history"].includes(nodeKind(path));
 }
 
 /** Deleting without confirmation: Ctrl+Z undoes it. */
 export async function removeNode(path: Path): Promise<boolean> {
+  if (nodeKind(path) === "frame" && frameAssociated(path)) {
+    toast(t("Detach all node associations before deleting this frame.")); return false;
+  }
+  if (nodeKind(path) === "device") {
+    const d=getAt(data(),path), bp=path.slice(0,2);
+    if ((d?.frames ?? []).length || [...resolvedFrames.value.values()].some(r=>samePath(r.path.slice(0,2),bp)&&(r.sender===d?.name||r.receivers.includes(d?.name)))) {
+      toast(t("Detach the node from all frames before deleting it.")); return false;
+    }
+  }
   const revision = nodeKind(path) === "revision";
   const ok = await actions.apply([{ op: "remove", path }]);
   // Go to the parent (signal → frame, frame → device/bus…), not to a sibling
@@ -390,16 +433,9 @@ export async function removeNode(path: Path): Promise<boolean> {
 export async function removeSelected(): Promise<boolean> {
   const path = store.selected;
   const via = store.selectedVia;
-  if (via && nodeKind(path) === "frame") {
-    const receivers = getAt(data(), [...path, "receivers"]);
-    if (!Array.isArray(receivers) || !receivers.includes(via)) {
-      toast(t("This is an implicit receive relationship. Edit the original frame in the Frames folder to change it."));
-      return false;
-    }
-    const di = ((busOf(path)?.devices ?? []) as Data[]).findIndex((d) => d?.name === via);
-    const ok = await stopReceiving(path, via);
-    if (ok && di >= 0) actions.select([...path.slice(0, 2), "devices", di]);
-    return ok;
+  if (nodeKind(path) === "frame") {
+    if (via) return detachFrame(path,"rx",via);
+    if (store.selectedSender) return detachFrame(path,"tx",store.selectedSender);
   }
   return removeNode(path);
 }
@@ -413,7 +449,7 @@ export function installDeleteShortcut(): void {
     if (document.querySelector(".modal-backdrop") || !store.state?.data || store.state.readonly || store.busy) return;
     if (store.tab !== "editor") return;
     const path = store.selected;
-    if (path.length < 2 || typeof path[path.length - 1] !== "number" || store.selectedSender) return;
+    if (path.length < 2 || typeof path[path.length - 1] !== "number" ) return;
     e.preventDefault();
     void removeSelected();
   });
