@@ -374,7 +374,10 @@ export const FORMS: Record<FormKind, Section[]> = {
       { key: "byte_length", label: N_("Length, bytes"), type: "int", half: true, layout: true,
         when: (c) => value(c, "byte_length") != null },
       { key: "byte_order", label: N_("Byte order"), type: "select", when: multiByte,
-        options: () => [["", N_("little-endian (Intel)")], ["big_endian", N_("big-endian (Motorola)")]] },
+        // An explicit little_endian and an omitted field mean the same thing. Match the written value
+        // so neither form host appends it as an unknown third option; switching back from Motorola uses the default.
+        options: (c) => [[value(c, "byte_order") === "little_endian" ? "little_endian" : "", N_("little-endian (Intel)")],
+                        ["big_endian", N_("big-endian (Motorola)")]] },
     ] },
     // The CANopen object the signal is: where it is in the dictionary (all objects of a device: its Objects page)
     { title: N_("Object dictionary"), fields: [
