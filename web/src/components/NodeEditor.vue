@@ -1123,10 +1123,10 @@ async function setSelector(e: Event) {
         </div>
         <button v-if="kind === 'history' && !readonly && history.length" class="primary" @click="addRevision">+ {{ t("Entry") }}</button>
         <template v-if="head.path === path && isListItem && !readonly && !store.selectedSender">
-          <button class="icon" :title="t('Duplicate')" :aria-label="t('Duplicate')" @click="duplicateNode(path)">
+          <button v-if="!store.selectedVia" class="icon" :title="t('Duplicate')" :aria-label="t('Duplicate')" @click="duplicateNode(path)">
             <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" /></svg>
           </button>
-          <button class="icon danger" :title="store.selectedVia ? t('Stop receiving (remove from receivers)') : t('Delete (Del)')"
+          <button v-if="!store.selectedVia || writtenReceivers.includes(store.selectedVia)" class="icon danger" :title="store.selectedVia ? t('Stop receiving (remove from receivers)') : t('Delete (Del)')"
                   :aria-label="t('Delete')" @click="removeSelected()">
             <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8h5.8l.6-8" /></svg>
           </button>
@@ -1164,8 +1164,9 @@ async function setSelector(e: Event) {
       <span v-if="!route.receivers.length" class="muted">—</span>
     </p>
     <div v-if="kind === 'frame' && store.selectedVia" class="banner info">
-      {{ t("The frame is described at its sender; {device} receives it. Delete or ✕ stops receiving it and keeps the frame.",
-           { device: viaLabel }) }}
+      {{ writtenReceivers.includes(store.selectedVia)
+        ? t("The frame is described at its sender; {device} receives it. Delete or ✕ stops receiving it and keeps the frame.", { device: viaLabel })
+        : t("This is an implicit receive relationship. Edit the original frame in the Frames folder to change it.") }}
     </div>
 
     <div :class="wide ? 'ne-split' : 'ne-plain'">

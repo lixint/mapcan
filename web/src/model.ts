@@ -286,7 +286,8 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
         return { key: pathKey(sp), path: sp, kind: "sdo", label: displayName(s,lang), sub: "", children: [],
           search: searchText(s.name, txt(s.title,lang), txt(s.description,lang)) };
       });
-      const sub = frameSub(rf, pgn) || (typeof f.id === "number" ? hex(f.id, f.extended ? 8 : 3) : "");
+      const fallbackId = typeof f.id === "number" ? hex(f.id, f.extended ? 8 : 3) : "";
+      const sub = rf ? frameSub(rf,pgn) : pgn != null ? "ID "+(fallbackId || "—")+" · PGN "+hex(pgn,4) : fallbackId;
       canonical.push({ key: pathKey(fp), path: fp, kind: "frame", label: displayName(f,lang),
         sub, meta: signalsMeta(f), children: [...signals, ...sdo], dir: null,
         search: searchText(f.name, txt(f.title,lang),txt(f.description,lang),sub,rf?.can_id,

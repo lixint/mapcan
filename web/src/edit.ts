@@ -391,6 +391,11 @@ export async function removeSelected(): Promise<boolean> {
   const path = store.selected;
   const via = store.selectedVia;
   if (via && nodeKind(path) === "frame") {
+    const receivers = getAt(data(), [...path, "receivers"]);
+    if (!Array.isArray(receivers) || !receivers.includes(via)) {
+      toast(t("This is an implicit receive relationship. Edit the original frame in the Frames folder to change it."));
+      return false;
+    }
     const di = ((busOf(path)?.devices ?? []) as Data[]).findIndex((d) => d?.name === via);
     const ok = await stopReceiving(path, via);
     if (ok && di >= 0) actions.select([...path.slice(0, 2), "devices", di]);

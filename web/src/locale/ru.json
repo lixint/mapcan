@@ -583,5 +583,6 @@
   "Move existing frames without duplicating them. Keep receivers except the new sender. One undo step.": "Переместить кадры без копирования. Сохранить получателей, кроме нового отправителя. Один шаг отмены.",
   "{n} frame(s) selected": "Выбрано кадров: {n}",
   "Assign frames": "Назначить кадры",
-  "Choose a different sending node.": "Выберите другой отправляющий узел."
+  "Choose a different sending node.": "Выберите другой отправляющий узел.",
+  "This is an implicit receive relationship. Edit the original frame in the Frames folder to change it.": "Это неявная связь приёма. Измените исходный кадр в папке кадров."
 }

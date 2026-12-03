@@ -54,9 +54,9 @@ const selected = computed(() => !props.node.folder && samePath(store.selected, p
 const link = computed(() => isLink(props.node));
 const linkTitle = computed(() => (props.node.from !== undefined
   ? t("Receives the frame from {sender}", { sender: props.node.from || t("outside the map") })
-  : props.node.to !== undefined ? t("Sends the frame described at its receiver {device}", { device: props.node.to })
+  : props.node.to !== undefined ? t("TX — sent by the device")
     : undefined));
-const onPath = computed(() => !props.node.folder && !link.value && !selected.value && startsWith(store.selected, props.node.path));
+const onPath = computed(() => !props.node.folder && !link.value && !selected.value && startsWith(store.selected, props.node.path) && (props.node.kind !== "device" || store.selected.length === props.node.path.length));
 const match = computed(() => props.query !== "" && props.node.search.includes(props.query));
 
 // The tree shows titles for people, not identifiers: a double click edits what is visible.

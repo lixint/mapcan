@@ -583,5 +583,6 @@
   "Move existing frames without duplicating them. Keep receivers except the new sender. One undo step.": "移动已有报文而不复制，保留除新发送节点之外的接收关系。可一次撤销。",
   "{n} frame(s) selected": "已选择 {n} 个报文",
   "Assign frames": "确认分配",
-  "Choose a different sending node.": "请选择其他发送节点。"
+  "Choose a different sending node.": "请选择其他发送节点。",
+  "This is an implicit receive relationship. Edit the original frame in the Frames folder to change it.": "这是隐式接收关系。如需修改，请在「报文」目录编辑原始报文。"
 }

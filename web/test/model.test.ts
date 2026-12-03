@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { buildTree, canonicalPath, deviceLabel, displayName, flagFits, includedFile, isLink, localPath, mergedPath,
-  namedTable, nodeKind, pathKey, shiftedFlags, viewOf, type TreeNode } from "../src/model";
+  namedTable, nodeKind, pathKey, shiftedFlags, treeSelectionChain, viewOf, type TreeNode } from "../src/model";
 import { issueUrl, ISSUES_URL } from "../src/links";
 import { areaOf, dictionary, freeIndex, occupiedIndices, kindOf, STANDARD, useKey, uses } from "../src/od";
 import type { ResolvedFrame } from "../src/types";
@@ -42,18 +42,21 @@ describe("labels", () => {
     expect(deviceLabel({ name: "x", title: "Икс" }, "ru")).toBe("Икс");
   });
 
-  it("tree: a bus shows its identifier on the right, frames and signals their title, without one their name", () => {
+  it("separates all canonical frame definitions from node routing links", () => {
     expect(find(bus, "objects")).toEqual([]);
     expect(bus.label).toBe("Шина 1");
     expect(bus.sub).toBe("");
-    const [bms, panel] = bus.children;
+    const [frames, devices] = bus.children;
+    expect([frames.folder, devices.folder]).toEqual(["frames", "devices"]);
+    const [bms, panel] = devices.children;
     expect(bms.label).toBe("BMS · Система управления батареей");
     expect(panel.label).toBe("panel");
-    expect(bms.children[0].kind).toBe("frame");
-    expect(bms.children[0].label).toBe("Состояния");
+    expect(frames.children[0].label).toBe("Состояния");
+    expect(frames.children[0].search).toContain("bms_status");
+    expect(find(frames, "signal").map(n=>n.label)).toEqual(["Заряд","temp"]);
+    expect(bms.children.map(n=>n.folder)).toEqual(["tx","rx"]);
+    expect(bms.children[0].children[0].path).toEqual(status.path);
     expect(find(bms, "signal")).toEqual([]);
-    // search by identifier keeps working
-    expect(bms.children[0].search).toContain("bms_status");
   });
 
   it("a bus shows its estimated load from the server (#131)", () => {
@@ -64,9 +67,9 @@ describe("labels", () => {
   });
 
   it("a received frame is a link under the receiver with the sender in its label", () => {
-    const [bms, panel] = bus.children;
-    expect(bms.children.filter((c) => c.from !== undefined)).toEqual([]);
-    const link = panel.children[0];
+    const [bms, panel] = bus.children[1].children;
+    expect(bms.children[1].children).toEqual([]);
+    const link = panel.children[1].children[0];
     expect(link.label).toBe("BMS · Состояния");
     expect(link.path).toEqual(status.path);
     expect(link.receiver).toBe("panel");
@@ -85,11 +88,11 @@ describe("frame ordering (#157)", () => {
       frame(["buses", 0, "devices", 0, "frames", 2], { can_id: null, device: "a", sender: "a" }),
       frame(["buses", 0, "devices", 1, "frames", 0], { can_id: 0x10, device: "b", sender: "b", receivers: ["a"] }),
     ];
-    const nodes = buildTree(map, new Map(frames.map((f) => [pathKey(f.path), f])), "en")[1].children[0].children
-      .filter((n) => n.kind === "frame");
-    expect(nodes.map((n) => n.path)).toEqual([frames[1].path, frames[0].path, frames[2].path, frames[3].path]);
-    expect(nodes.map((n) => n.frameGroup)).toEqual(["tx", undefined, undefined, "rx"]);
-    expect(nodes.map((n) => n.groupCount)).toEqual([3, undefined, undefined, 1]);
+    const bus = buildTree(map, new Map(frames.map((f) => [pathKey(f.path), f])), "en")[1];
+    const [tx, rx] = bus.children[1].children[0].children;
+    expect(tx.children.map(n=>n.path)).toEqual([frames[1].path, frames[0].path, frames[2].path]);
+    expect(rx.children.map(n=>n.path)).toEqual([frames[3].path]);
+    expect([tx.sub, rx.sub]).toEqual(["3","1"]);
   });
 });
 
@@ -205,17 +208,18 @@ describe("a frame described at its receiver", () => {
   const cmd = frame(["buses", 0, "devices", 1, "frames", 0],
     { name: "cmd", device: "panel", sender: "bms", receivers: ["panel"], direction: "rx" });
   const [, can1] = buildTree(map, new Map([[pathKey(cmd.path), cmd]]), "ru");
-  const [bms, panel] = can1.children;
+  const [bms, panel] = can1.children[1].children;
 
   it("the frame names its sender", () => {
-    expect(panel.children[0].label).toBe("BMS · Команда");
-    expect(isLink(panel.children[0])).toBe(false);
+    expect(panel.children[1].children[0].label).toBe("BMS · Команда");
+    expect(isLink(panel.children[1].children[0])).toBe(true);
+    expect(isLink(can1.children[0].children[0])).toBe(false);
   });
 
   it("the sender has a link to it, named after the device it is described at", () => {
-    const link = bms.children[0];
+    const link = bms.children[0].children[0];
     expect(isLink(link)).toBe(true);
-    expect([link.label, link.dir, link.to, link.sender]).toEqual(["Панель · Команда", "tx", "Панель", "bms"]);
+    expect([link.label, link.dir, link.to, link.sender]).toEqual(["Команда", "tx", "Панель", "bms"]);
     expect(link.path).toEqual(cmd.path);
     expect(link.key).not.toBe(pathKey(cmd.path));
   });
@@ -232,7 +236,7 @@ describe("included files", () => {
 
   it("nodes of an included file are marked with the file, the root separately", () => {
     const [, bus] = buildTree(view, new Map(), "ru", included);
-    const [bms, panel] = bus.children;
+    const [bms, panel] = bus.children[1].children;
     expect(bms.file).toBeUndefined();
     expect(panel.file).toBe("common.yaml");
     expect(panel.fileRoot).toBe(true);
@@ -311,7 +315,7 @@ describe("J1939 frame identifiers", () => {
       name: "status", can_id: 0x18ffb0ef, extended: true, device: "sender", sender: "sender", receivers: ["receiver"],
     });
     const nodes = find(buildTree(map, new Map([[pathKey(rf.path), rf]]), "en")[1], "frame");
-    expect(nodes).toHaveLength(2);
+    expect(nodes).toHaveLength(3);
     for (const node of nodes) {
       expect(node.sub).toBe("ID 0x18FFB0EF · PGN 0xFFB0");
       expect(node.search).toContain("0xffb0");
@@ -321,5 +325,29 @@ describe("J1939 frame identifiers", () => {
     const map = { buses: [{ protocol: "j1939", frames: [{ name: "custom" }] }] };
     const rf = frame(["buses", 0, "frames", 0], { name: "custom", can_id: 0x123, extended: false });
     expect(find(buildTree(map, new Map([[pathKey(rf.path), rf]]), "en")[1], "frame")[0].sub).toBe("0x123");
+  });
+});
+
+
+describe("visual tree navigation", () => {
+  it("expands virtual folders for signal and TX/RX navigation", () => {
+    const signal = [...status.path, "signals", 1];
+    const canonical = treeSelectionChain(tree, signal);
+    expect(canonical.map(n=>n.folder ?? n.kind)).toEqual(["bus","frames","frame","signal"]);
+    expect(canonical.at(-1)?.path).toEqual(signal);
+    expect(treeSelectionChain(tree,status.path,null,"bms").map(n=>n.folder ?? n.kind))
+      .toEqual(["bus","devices","device","tx","frame"]);
+    expect(treeSelectionChain(tree,status.path,"panel",null).map(n=>n.folder ?? n.kind))
+      .toEqual(["bus","devices","device","rx","frame"]);
+  });
+  it("lists bus-level frames under sender TX even when stored outside the node", () => {
+    const map = {buses:[{protocol:"can",frames:[{name:"f",id:0x123,sender:"a",signals:[{name:"s"}]}],
+      devices:[{name:"a"},{name:"b"}]}]};
+    const f = frame(["buses",0,"frames",0],{name:"f",can_id:0x123,sender:"a",receivers:["b"]});
+    const [,b] = buildTree(map,new Map([[pathKey(f.path),f]]),"en");
+    expect(b.children[0].children).toHaveLength(1);
+    expect(b.children[1].children[0].children[0].children[0].path).toEqual(f.path);
+    expect(b.children[1].children[1].children[1].children[0].path).toEqual(f.path);
+    expect(b.children[0].children[0].children[0].path).toEqual([...f.path,"signals",0]);
   });
 });
