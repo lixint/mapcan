@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // Tree "document → history; bus → device → frame → signal → flag" with search by name, ID and description.
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
-import { treeSelectionChain, type TreeNode } from "../model";
-import { actions, askUser, store, tree, viewData, toast } from "../store";
-import { addBus, addDevice, addFrame, addSignal, addSdo, removeNode, stopReceiving } from "../edit";
+import { pathKey, treeSelectionChain, type TreeNode } from "../model";
+import { actions, askUser, store, tree, viewData, toast, resolvedFrames } from "../store";
+import { addBus, addDevice, addFrame, addSignal, addSdo, removeNode, detachFrame, canDetachFrame } from "../edit";
 import { treeActions, treeActionPath, destructiveTreeAction, type TreeAction } from "../treeContext";
 import TreeItem from "./TreeItem.vue";
 import { N_, t } from "../i18n";
@@ -13,7 +13,7 @@ const labels: Record<TreeAction,string> = {
   addSignal:N_("New signal"), addSdo:N_("SDO exchange"), deleteDevice:N_("Delete device"),
   deleteFrame:N_("Delete frame"), deleteSignal:N_("Delete signal"),
   openOriginal:N_("Open original frame"), openNode:N_("Manage node communication"),
-  stopReceiving:N_("Stop receiving (remove from receivers)"),
+  stopReceiving:N_("Detach receiving relationship"), detachSending:N_("Detach sending relationship"), detachAll:N_("Detach frame associations"),
 };
 const menu = ref<{node:TreeNode; x:number; y:number; version:number; session:number; items:TreeAction[]} | null>(null);
 const menuEl = ref<HTMLElement|null>(null);
@@ -25,7 +25,8 @@ async function openMenu(e: MouseEvent,node:TreeNode) {
   closeMenu();
   const state = store.state;
   if (!state || store.tab !== "editor") return;
-  const items = treeActions(node,viewData.value,!state.readonly && !store.busy);
+  const items = treeActions(node,viewData.value,!state.readonly && !store.busy,resolvedFrames.value.get(pathKey(node.path)))
+    .filter(a=>a==="detachAll"?canDetachFrame(node.path,"all"):a==="detachSending"?canDetachFrame(node.path,"tx",node.sender):a==="stopReceiving"?canDetachFrame(node.path,"rx",node.receiver):true);
   if (!items.length) return;
   menu.value = {node,x:e.clientX,y:e.clientY,version:state.version,session:state.session_id,items};
   await nextTick();
@@ -76,11 +77,13 @@ async function runAction(action:TreeAction) {
   if (store.state?.readonly || store.busy) return;
   if (destructiveTreeAction(action)) {
     const message = action==="deleteDevice"
-      ? t("Delete node {name} and its owned frames? Check references from other frames after deletion.",{name:m.node.label})
-      : action==="stopReceiving"
-        ? t("Remove this receive relationship? The original frame is kept.")
+      ? t("Delete node {name}? All frame associations must be detached first.",{name:m.node.label})
+      : action==="detachAll"
+        ? t("Detach all sending and receiving relationships? The frame and its signals are kept.")
+        : action==="stopReceiving" || action==="detachSending"
+        ? t("Detach this node from the frame? The frame and its signals are kept.")
         : t("Delete {name}?",{name:m.node.label});
-    const answer=await askUser(t(labels[action]),message,[{label:t("Cancel"),value:"cancel"},{label:t("Delete"),value:"ok",kind:"danger"}]);
+    const answer=await askUser(t(labels[action]),message,[{label:t("Cancel"),value:"cancel"},{label:t(action==="detachAll"||action==="detachSending"||action==="stopReceiving"?"Detach frame associations":"Delete"),value:"ok",kind:"danger"}]);
     if (answer!=="ok" || !current(m) || store.state?.readonly || store.busy) return;
   }
   try {
@@ -90,9 +93,9 @@ async function runAction(action:TreeAction) {
       case "addFrame": if (await addFrame(p,true)) query.value = ""; break;
       case "addSignal": if (await addSignal(p)) query.value = ""; break;
       case "addSdo": if (await addSdo(p)) query.value = ""; break;
-      case "stopReceiving":
-        if (m.node.receiver && await stopReceiving(p,m.node.receiver)) actions.select(p);
-        break;
+      case "stopReceiving": if(m.node.receiver) await detachFrame(p,"rx",m.node.receiver); break;
+      case "detachSending": if(m.node.sender) await detachFrame(p,"tx",m.node.sender); break;
+      case "detachAll": await detachFrame(p,"all"); break;
       case "deleteDevice": case "deleteFrame": case "deleteSignal": await removeNode(p); break;
     }
   } catch(e) { toast(e instanceof Error?e.message:String(e)); }

@@ -593,8 +593,6 @@
   "Delete signal": "删除信号",
   "Open original frame": "打开原始报文",
   "Manage node communication": "管理节点收发关系",
-  "Delete node {name} and its owned frames? Check references from other frames after deletion.": "删除节点 {name} 及其所属报文？删除后请检查其他报文中的节点引用。",
-  "Remove this receive relationship? The original frame is kept.": "解除此接收关系？原始报文将保留。",
   "Delete {name}?": "确认删除 {name}？",
   "Resolve the frame before changing its node associations.": "请先修复报文解析错误，再修改节点关联。",
   "This protocol-specific frame cannot be detached from its owning node automatically.": "此协议专用报文暂不支持自动解除所属节点关联。",

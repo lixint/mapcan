@@ -11,13 +11,14 @@ describe("navigation context menu",()=>{
     expect(treeActionPath("addFrame",node({folder:"tx",kind:"unknown",path:dp}))).toEqual(dp);
   });
   it("edits only canonical frame and signal definitions",()=>{
-    expect(treeActions(node({}),data,true)).toEqual(["addSignal","addFrame","deleteFrame"]);
+    expect(treeActions(node({}),data,true)).toEqual(["addSignal","addFrame","detachAll"]);
+    expect(treeActions(node({}),{buses:[{frames:[{name:"f"}]}]},true)).toEqual(["addSignal","addFrame","deleteFrame"]);
     const signal=node({kind:"signal",path:[...fp,"signals",0]});
     expect(treeActions(signal,data,true)).toEqual(["addSignal","deleteSignal"]);
     expect(treeActionPath("addSignal",signal)).toEqual(fp);
   });
   it("does not delete frames via routing links",()=>{
-    expect(treeActions(node({to:"b",sender:"a"}),data,true)).toEqual(["openOriginal"]);
+    expect(treeActions(node({to:"b",sender:"a"}),data,true)).toEqual(["openOriginal","detachSending"]);
     expect(treeActions(node({from:"a",receiver:"b"}),data,true)).toEqual(["openOriginal","stopReceiving"]);
     expect(treeActions(node({from:"a",receiver:"c"}),data,true)).toEqual(["openOriginal"]);
   });

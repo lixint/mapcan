@@ -4,7 +4,7 @@ import { hex, rangeLabel } from "../bits";
 import Icon from "./Icon.vue";
 import SepText from "./SepText.vue";
 import { addBus, addDevice, addDeviceInFile, addFrame, addRevision, addSdo, addSignal, canRename, duplicateNode, receiveFrame, removeNode, removeSelected,
-  renameNode, stopReceiving } from "../edit";
+  renameNode, detachFrame, canDetachFrame, frameAssociated } from "../edit";
 import { applies, CANOPEN_DLC, describe, encodingChangeOps, fieldHelp, FORMS, isRequired, optionsOf, parseInteger, ParseError,
   placeholderOf, UI_HELP, type FieldDef, type FormContext, type FormKind } from "@mapcan/forms";
 import { canonicalPath, deviceLabel, displayName, getAt, HISTORY_PATH, isCanopen, namedTable, nodeKind, OBJECTS, ownerPath, pathKey, samePath,
@@ -26,12 +26,13 @@ import StructuresPanel from "./StructuresPanel.vue";
 import { effectiveStructure, structureNames, structureOwner as valueOwner } from "../structures";
 import ObjectsTable from "./ObjectsTable.vue";
 import RevisionTimeline from "./RevisionTimeline.vue";
-import { dictionary, kindOf, objectTypeOps, objectValue, SDO_FUNCTIONS, sdoEnabled, withSdo } from "../od";
+import { dictionary, kindOf, objectTypeOps, objectValue, sdoEnabled, withSdo } from "../od";
 import ValueTable from "./ValueTable.vue";
 import { t } from "../i18n";
 import { protocolConversionOps, decodeJ1939, type BusProtocol } from "../protocolConversion";
 import { linkedFrameOps, physicalRange, encodeJ1939 } from "../linkedFrame";
 import { assignableFrame, planAssignment } from "../frameAssignment";
+import type { DetachMode } from "../frameDetach";
 
 
 const path = computed<Path>(() => store.selected);
@@ -588,6 +589,21 @@ const showFlags = computed(() => kind.value === "signal"
 
 // ------------------------------------------------------------------ lists of child nodes
 
+async function confirmDetach(fp:Path, mode:DetachMode, device?:string) {
+  const version=store.state?.version, session=store.state?.session_id;
+  const answer=await askUser(t("Detach frame associations"),
+    mode==="all" ? t("Detach all sending and receiving relationships? The frame and its signals are kept.") :
+      t("Detach this node from the frame? The frame and its signals are kept."),
+    [{label:t("Cancel"),value:"cancel"},{label:t("Detach frame associations"),value:"ok",kind:"primary"}]);
+  if(answer==="ok" && version===store.state?.version && session===store.state?.session_id) await detachFrame(fp,mode,device);
+}
+async function confirmFrameDelete(fp:Path) {
+  const version=store.state?.version, session=store.state?.session_id;
+  if(frameAssociated(fp)) { toast(t("Detach all node associations before deleting this frame.")); return; }
+  const answer=await askUser(t("Delete frame"),t("Delete {name}?",{name:getAt(data.value,fp)?.name ?? ""}),
+    [{label:t("Cancel"),value:"cancel"},{label:t("Delete"),value:"ok",kind:"danger"}]);
+  if(answer==="ok" && version===store.state?.version && session===store.state?.session_id) await removeNode(fp);
+}
 const childFrames = computed(() => {
   if (kind.value !== "device" && kind.value !== "bus") return [];
   const own = (node.value?.frames ?? []).map((f: any, i: number) => {
@@ -606,7 +622,6 @@ const childFrames = computed(() => {
 
 // SDO frames of a device are added and removed with the objects of its dictionary; the device can turn SDO off
 const sdoOn = computed(() => kind.value === "device" && sdoEnabled(node.value));
-const isSdo = (type: unknown) => kind.value === "device" && SDO_FUNCTIONS.includes(type as string);
 function toggleSdo() {
   void actions.apply(withSdo(data.value, path.value.slice(0, 2),
     [{ op: "set", path: [...path.value, "sdo_enabled"], value: sdoOn.value ? false : null }]));
@@ -887,7 +902,7 @@ const busFrames = computed(() => {
   });
 });
 /** The device page: what it transmits (with the receivers) and what it receives (with the senders), one list. */
-const exchangeTx = computed(() => childFrames.value.map((f) => ({ ...f, peers: (resolvedFrames.value.get(pathKey(f.path))?.receivers ?? []).map(peerLabel) })));
+const exchangeTx = computed(() => childFrames.value.filter(f=>resolvedFrames.value.get(pathKey(f.path))?.sender===node.value?.name).map((f) => ({ ...f, peers: (resolvedFrames.value.get(pathKey(f.path))?.receivers ?? []).map(peerLabel) })));
 const exchangeRx = computed(() => exchange.value?.receives ?? []);
 /** Frames a device of the bus sends and receives, for the bus page. */
 const deviceStats = computed(() => {
@@ -1061,9 +1076,9 @@ async function setSelector(e: Event) {
             <h6>{{ t("Receives this frame") }}</h6>
             <div v-for="r in route?.receivers ?? []" :key="r.name" class="cap-item">
               <a role="menuitem" @click="r.path && actions.select(r.path); receiversMenu = false">{{ r.label }}</a>
-              <button v-if="!readonly && writtenReceivers.includes(r.name)" type="button" class="icon danger"
+              <button v-if="!readonly && framePath && canDetachFrame(framePath,'rx',r.name)" type="button" class="icon danger"
                       :title="t('Stop receiving (remove from receivers)')" :aria-label="t('Stop receiving (remove from receivers)')"
-                      @click.stop="stopReceiving(framePath!, r.name)">
+                      @click.stop="confirmDetach(framePath!,'rx',r.name)">
                 <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
               </button>
             </div>
@@ -1122,12 +1137,16 @@ async function setSelector(e: Event) {
           </div>
         </div>
         <button v-if="kind === 'history' && !readonly && history.length" class="primary" @click="addRevision">+ {{ t("Entry") }}</button>
-        <template v-if="head.path === path && isListItem && !readonly && !store.selectedSender">
-          <button v-if="!store.selectedVia" class="icon" :title="t('Duplicate')" :aria-label="t('Duplicate')" @click="duplicateNode(path)">
+        <template v-if="head.path === path && isListItem && !readonly">
+          <button v-if="!store.selectedVia && !store.selectedSender" class="icon" :title="t('Duplicate')" :aria-label="t('Duplicate')" @click="duplicateNode(path)">
             <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5" /><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2" /></svg>
           </button>
-          <button v-if="!store.selectedVia || writtenReceivers.includes(store.selectedVia)" class="icon danger" :title="store.selectedVia ? t('Stop receiving (remove from receivers)') : t('Delete (Del)')"
-                  :aria-label="t('Delete')" @click="removeSelected()">
+          <button v-if="kind==='frame' && (store.selectedVia || store.selectedSender)" class="small"
+                  :disabled="!canDetachFrame(path,store.selectedVia?'rx':'tx',store.selectedVia || store.selectedSender || undefined)"
+                  @click="confirmDetach(path,store.selectedVia?'rx':'tx',store.selectedVia || store.selectedSender || undefined)">{{ t(store.selectedVia?'Detach receiving relationship':'Detach sending relationship') }}</button>
+          <button v-else-if="kind==='frame' && frameAssociated(path)" class="small" :disabled="!canDetachFrame(path,'all')" @click="confirmDetach(path,'all')">{{ t("Detach frame associations") }}</button>
+          <button v-else class="icon danger" :title="t('Delete (Del)')"
+                  :aria-label="t('Delete')" @click="kind==='frame'?confirmFrameDelete(path):removeSelected()">
             <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8h5.8l.6-8" /></svg>
           </button>
         </template>
@@ -1164,9 +1183,7 @@ async function setSelector(e: Event) {
       <span v-if="!route.receivers.length" class="muted">—</span>
     </p>
     <div v-if="kind === 'frame' && store.selectedVia" class="banner info">
-      {{ writtenReceivers.includes(store.selectedVia)
-        ? t("The frame is described at its sender; {device} receives it. Delete or ✕ stops receiving it and keeps the frame.", { device: viaLabel })
-        : t("This is an implicit receive relationship. Edit the original frame in the Frames folder to change it.") }}
+      {{ t("The frame is described at its sender; {device} receives it. Delete or ✕ stops receiving it and keeps the frame.", { device: viaLabel }) }}
     </div>
 
     <div :class="wide ? 'ne-split' : 'ne-plain'">
@@ -1296,35 +1313,29 @@ async function setSelector(e: Event) {
             <span class="gi"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8h9M8 4.5 11.5 8 8 11.5M13.5 3v10" /></svg>
               {{ t("Transmits") }} <span class="muted">{{ exchangeTx.length }}</span></span></td></tr>
           <tr v-if="!exchangeTx.length" class="none"><td :colspan="canopen ? 7 : 6" class="muted">{{ t("No frames.") }}</td></tr>
-          <tr v-for="f in exchangeTx" :key="'t' + f.name" class="clickable" @click="actions.select(f.path)">
+          <tr v-for="f in exchangeTx" :key="'t' + f.name" class="clickable" @click="actions.select(f.path,null,node.name)">
             <td class="mono">{{ f.id }}</td><td><SepText :text="f.label" /><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
             <td v-if="canopen">{{ f.type }}</td>
             <td><template v-if="f.peers.length"><span class="muted">{{ t("to") }}</span> {{ f.peers.join(", ") }}</template><span v-else class="muted">—</span></td>
             <td>{{ f.n }}</td><td>{{ f.desc }}</td>
-            <td v-if="!readonly" class="act"><button v-if="!f.foreign && !isSdo(f.type)" class="icon danger" :title="t('Delete')" :aria-label="t('Delete')"
-                                                  @click.stop="removeNode(f.path)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button></td>
+            <td v-if="!readonly" class="act"><button class="small" :disabled="!canDetachFrame(f.path,'tx',node.name)" @click.stop="confirmDetach(f.path,'tx',node.name)">{{ t("Detach sending relationship") }}</button></td>
           </tr>
           <tr class="grp rx"><td :colspan="canopen ? 7 : 6">
             <span class="gi"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M5 8h8.5M10 4.5 13.5 8 10 11.5" /></svg>
               {{ t("Receives") }} <span class="muted">{{ exchangeRx.length }}</span></span></td></tr>
           <tr v-if="!exchangeRx.length" class="none"><td :colspan="canopen ? 7 : 6" class="muted">{{ t("The device is not a receiver of any frame.") }}</td></tr>
-          <tr v-for="f in exchangeRx" :key="'r' + f.name" class="clickable" @click="actions.select(f.path)">
+          <tr v-for="f in exchangeRx" :key="'r' + f.name" class="clickable" @click="actions.select(f.path,node.name)">
             <td class="mono">{{ f.id }}</td><td><SepText :text="f.label" /><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
             <td v-if="canopen">{{ f.type }}</td>
             <td><span class="muted">{{ t("from") }}</span> {{ f.peer }}</td>
             <td>{{ resolvedFrames.get(pathKey(f.path))?.signals.length ?? 0 }}</td><td>{{ f.desc }}</td>
-            <td v-if="!readonly" class="act">
-              <button v-if="f.foreign" class="icon danger" :title="t('Stop receiving (remove from receivers)')" :aria-label="t('Stop receiving (remove from receivers)')"
-                      @click.stop="stopReceiving(f.path, node.name)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
-              <button v-else-if="!isSdo(f.type)" class="icon danger" :title="t('Delete')" :aria-label="t('Delete')"
-                      @click.stop="removeNode(f.path)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>
-            </td>
+            <td v-if="!readonly" class="act"><button class="small" :disabled="!canDetachFrame(f.path,'rx',node.name)" @click.stop="confirmDetach(f.path,'rx',node.name)">{{ t("Detach receiving relationship") }}</button></td>
           </tr>
         </tbody>
       </table>
     </section>
 
-    <!-- A bus: its devices (and what each sends and receives), then its own frames -->
+    <!-- A bus: its devices and all frame definitions -->
     <section v-if="kind === 'bus'" class="card">
       <h3>
         {{ t("Devices") }} <span class="muted">{{ devices.length }}</span>
@@ -1362,8 +1373,10 @@ async function setSelector(e: Event) {
             <td class="mono">{{ f.id }}</td><td><SepText :text="f.label" /><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
             <td v-if="canopen">{{ f.type }}</td><td>{{ f.sender }}</td>
             <td>{{ f.n }}</td><td>{{ f.desc }}</td>
-            <td v-if="!readonly" class="act"><button v-if="f.own && !isSdo(f.type)" class="icon danger" :title="t('Delete')" :aria-label="t('Delete')"
-                                                  @click.stop="removeNode(f.path)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg></button></td>
+            <td v-if="!readonly" class="act frame-row-actions">
+              <button class="small" :disabled="!canDetachFrame(f.path,'all')" @click.stop="confirmDetach(f.path,'all')">{{ t("Detach frame associations") }}</button>
+              <button class="small danger" :disabled="frameAssociated(f.path)" @click.stop="confirmFrameDelete(f.path)">{{ t("Delete frame") }}</button>
+            </td>
           </tr>
         </tbody>
       </table>

@@ -593,8 +593,6 @@
   "Delete signal": "Удалить сигнал",
   "Open original frame": "Открыть исходный кадр",
   "Manage node communication": "Управлять обменом устройства",
-  "Delete node {name} and its owned frames? Check references from other frames after deletion.": "Удалить устройство {name} и его кадры? После удаления проверьте ссылки из других кадров.",
-  "Remove this receive relationship? The original frame is kept.": "Удалить связь приёма? Исходный кадр сохранится.",
   "Delete {name}?": "Удалить {name}?",
   "Resolve the frame before changing its node associations.": "Сначала разрешите кадр, затем меняйте связи с узлами.",
   "This protocol-specific frame cannot be detached from its owning node automatically.": "Этот специальный кадр нельзя автоматически отвязать от его узла.",
