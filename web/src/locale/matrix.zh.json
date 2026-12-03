@@ -12,5 +12,9 @@
   "Clear selection": "取消全选",
   "{n} worksheets selected": "已选择 {n} 个工作表",
   "Incompatible template": "不符合模板",
-  "Read worksheets": "读取工作表"
+  "Read worksheets": "读取工作表",
+  "Automatically create nodes": "自动创建节点",
+  "Group J1939 frames by source address; otherwise keep frames on the bus.": "按 J1939 源地址（SA）创建节点并归类报文；不勾选时，报文直接归属总线。",
+  "Use enum signals": "使用枚举（Enum）信号",
+  "Convert compatible value descriptions to enums; otherwise keep numeric signals and preserve value descriptions in remarks.": "将符合条件的数值定义转换为枚举；不勾选时，使用数值型信号并将数值定义保留在备注中。"
 }

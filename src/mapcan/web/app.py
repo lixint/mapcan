@@ -107,7 +107,7 @@ class OpenBody(BaseModel):
 
 class NewBody(BaseModel):
     path: str
-    template: str = "canopen"
+    template: str = "can"
     title: str = ""
     language: str = "en"          # document language of the new map
     force: bool = False
@@ -131,6 +131,8 @@ class ImportBody(BaseModel):
 
 class MatrixImportBody(ImportBody):
     sheets: list[str] | None = None
+    auto_create_nodes: bool = False
+    use_enum: bool = False
 
 
 class SaveAsBody(BaseModel):
@@ -839,7 +841,8 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
 
         def make_text(path: Path) -> str:
             try:
-                text, found = import_matrix(source, path.stem, normalize_language(body.language) or "zh", sheets=body.sheets)
+                text, found = import_matrix(source, path.stem, normalize_language(body.language) or "zh", sheets=body.sheets,
+                                            auto_create_nodes=body.auto_create_nodes, use_enum=body.use_enum)
             except Exception as e:  # noqa: BLE001 — report spreadsheet parsing errors
                 raise AppError(400, "import", _("could not import {name}: {error}", name=source.name, error=e)) from e
             warnings.extend(found)

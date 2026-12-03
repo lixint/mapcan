@@ -524,5 +524,9 @@
   "Clear selection": "Снять выбор",
   "{n} worksheets selected": "Выбрано листов: {n}",
   "Incompatible template": "Несовместимый шаблон",
-  "Read worksheets": "Читать листы"
+  "Read worksheets": "Читать листы",
+  "Automatically create nodes": "Автоматически создавать узлы",
+  "Group J1939 frames by source address; otherwise keep frames on the bus.": "Группировать кадры J1939 по адресу источника; иначе оставить кадры на шине.",
+  "Use enum signals": "Использовать сигналы-перечисления",
+  "Convert compatible value descriptions to enums; otherwise keep numeric signals and preserve value descriptions in remarks.": "Преобразовать подходящие описания значений в перечисления; иначе оставить числовые сигналы и сохранить описания в примечаниях."
 }

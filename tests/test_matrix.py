@@ -70,7 +70,7 @@ def test_pgn_derived_from_id_not_column_d(tmp_path):
     # EDP/DP bits are part of the 18-bit PGN.
     ws.append(["Page", "Normal", "0x19F23417", None, "Cycle", 20, 8])
     wb.save(path)
-    source, _ = import_matrix(path)
+    source, _ = import_matrix(path, auto_create_nodes=True)
     res, report = validate_text(source)
     assert res.map is not None and not report.errors
     bus = res.map.buses[0]
@@ -163,3 +163,38 @@ def test_matrix_bad_cell_reports_exact_location(tmp_path):
     wb.save(path)
     with pytest.raises(ValueError, match=r"CAN0!K3.*TestFrame / TestSignal"):
         import_matrix(path, lang="zh")
+
+
+def test_matrix_defaults_and_optional_nodes(tmp_path):
+    path = tmp_path / "nodes.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "CAN0"
+    _make_matrix_sheet(ws, signal="Status")
+    ws["C2"] = "0x18FFB0EF"
+    ws["AA3"] = "0: Off\n1: On"
+    wb.save(path)
+    source, _ = import_matrix(path)
+    res, report = validate_text(source)
+    assert res.map is not None and not report.errors
+    bus = res.map.buses[0]
+    assert not bus.devices and len(bus.frames) == 1
+    f = bus.frames[0]
+    assert f.can_id == 0x18FFB0EF and f.pgn == 0xFFB0
+    assert f.signals[0].encoding == "number"
+    assert "value_description" in f.signals[0].comment
+    source, _ = import_matrix(path, auto_create_nodes=True, use_enum=True)
+    res, report = validate_text(source)
+    assert res.map is not None and not report.errors
+    bus = res.map.buses[0]
+    assert len(bus.devices) == 1 and not bus.frames
+    f = bus.devices[0].frames[0]
+    assert bus.devices[0].address == 0xEF and f.can_id == 0x18FFB0EF
+    assert f.signals[0].encoding == "enum"
+
+
+def test_empty_map_defaults_to_explicit_can():
+    from mapcan.web.newmap import new_map_text
+    res, report = validate_text(new_map_text("empty", "Test"))
+    assert res.map is not None and not report.errors
+    assert res.map.buses[0].protocol == "can"

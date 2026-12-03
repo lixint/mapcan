@@ -209,7 +209,7 @@ def _native_message(d, locations, zh):
     return f"{d.path or 'YAML'}: {d.message} [{d.code}]"
 
 
-def _read_signal(row, used, loc, warnings, motorola, zh):
+def _read_signal(row, used, loc, warnings, motorola, zh, use_enum):
     original = _string(row[7])
     name = _name(original, used, "Signal")
     start, length = (_read_cell(row, i, _int, loc, zh) for i in (10, 13))
@@ -283,8 +283,8 @@ def _read_signal(row, used, loc, warnings, motorola, zh):
         s["invalid_raw"] = invalid
     value_desc = _string(row[26])
     if value_desc:
-        choices = _choices(value_desc, int(high)) if rep == "unsigned" and factor == 1 and offset == 0 else {}
-        if choices and not s.get("unit") and not invalid:
+        choices = _choices(value_desc, int(high)) if use_enum and rep == "unsigned" and factor == 1 and offset == 0 else {}
+        if choices and not s.get("unit") and not invalid and ("initial" not in s or s["initial"] in choices):
             s["encoding"] = "enum"
             s["values"] = choices
             for k in ("min", "max"):
@@ -301,7 +301,8 @@ def _read_signal(row, used, loc, warnings, motorola, zh):
 
 
 def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
-                  motorola: str = "msb", sheets: list[str] | None = None) -> tuple[str, list[str]]:
+                  motorola: str = "msb", sheets: list[str] | None = None,
+                  *, auto_create_nodes: bool = False, use_enum: bool = False) -> tuple[str, list[str]]:
     """Read one bus per sheet. Ignore D; derive J1939 fields from extended IDs in C."""
     if motorola not in ("msb", "lsb"):
         raise ValueError("Motorola convention must be msb or lsb")
@@ -376,7 +377,7 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                     if row[7] not in (None, "") and (row[0] in (None, "") or row[13] not in (None, "")):
                         if current is None:
                             raise MatrixInputError(f"{loc(7)}: " + ("信号行之前缺少报文行" if zh else "Signal precedes its message row"))
-                        signal = _read_signal(row, signal_names, loc, warnings, motorola, zh)
+                        signal = _read_signal(row, signal_names, loc, warnings, motorola, zh, use_enum)
                         origins[id(signal)] = (loc, row, True)
                         current["signals"].append(signal)
                     elif row[0] in (None, ""):
@@ -400,7 +401,10 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                         frame["priority"] = priority
                         if da is not None:
                             frame["destination"] = da
-                        if sa <= 253:
+                        if not auto_create_nodes:
+                            # Keep explicit ID and decoded J1939 properties on the bus.
+                            external.append(frame)
+                        elif sa <= 253:
                             if sa not in owners:
                                 name = f"ECU_{sa:02X}"
                                 owners[sa] = {"name": name, "title": name, "address": sa, "frames": []}
