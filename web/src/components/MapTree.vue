@@ -41,7 +41,9 @@ function outside(e: Event) {
 }
 function keys(e: KeyboardEvent) {
   if (!menu.value) return;
-  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); return; }
+  // Never let the editor-level Delete shortcut act on a previously selected node while a context menu is open.
+  if (e.key === "Delete") { e.preventDefault(); e.stopImmediatePropagation(); return; }
+  if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeMenu(); return; }
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     const buttons = Array.from(menuEl.value?.querySelectorAll<HTMLButtonElement>("button") ?? []);
@@ -83,11 +85,11 @@ async function runAction(action:TreeAction) {
   }
   try {
     switch(action) {
-      case "addBus": await addBus(); break;
-      case "addDevice": await addDevice(p); break;
-      case "addFrame": await addFrame(p,true); break;
-      case "addSignal": await addSignal(p); break;
-      case "addSdo": await addSdo(p); break;
+      case "addBus": if (await addBus()) query.value = ""; break;
+      case "addDevice": if (await addDevice(p)) query.value = ""; break;
+      case "addFrame": if (await addFrame(p,true)) query.value = ""; break;
+      case "addSignal": if (await addSignal(p)) query.value = ""; break;
+      case "addSdo": if (await addSdo(p)) query.value = ""; break;
       case "stopReceiving":
         if (m.node.receiver && await stopReceiving(p,m.node.receiver)) actions.select(p);
         break;
