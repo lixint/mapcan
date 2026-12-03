@@ -107,7 +107,7 @@ class OpenBody(BaseModel):
 
 class NewBody(BaseModel):
     path: str
-    template: str = "canopen"
+    template: str = "can"
     title: str = ""
     language: str = "en"          # document language of the new map
     force: bool = False
