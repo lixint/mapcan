@@ -43,6 +43,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 LOGO_MAX_BYTES = 5 * 1024 * 1024
 
 EXPORT_FORMATS = {
+    "xlsx-matrix": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"),
     "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"),
     "pdf": ("application/pdf", ".pdf"),
     "md": ("text/markdown; charset=utf-8", ".md"),
@@ -322,7 +323,7 @@ class Workspace:
         }
 
 
-FILE_KINDS = {"yaml": (".yaml", ".yml"), "dbc": (".dbc",)}
+FILE_KINDS = {"yaml": (".yaml", ".yml"), "dbc": (".dbc",), "xlsx": (".xlsx",)}
 
 
 def list_dir(d: Path, kind: str = "yaml") -> dict:
@@ -370,7 +371,7 @@ def build_export(cmap: MapCan, fmt: str, stem: str, lang: str | None, template: 
     from ..extras import MissingExtra, require
 
     try:
-        require(*{"xlsx": ("xlsx",), "pdf": ("pdf",)}.get(fmt, ()))
+        require(*{"xlsx": ("xlsx",), "xlsx-matrix": ("xlsx",), "pdf": ("pdf",)}.get(fmt, ()))
     except MissingExtra as e:
         raise AppError(400, "missing-extra", str(e)) from e
     if fmt == "md":
@@ -379,6 +380,10 @@ def build_export(cmap: MapCan, fmt: str, stem: str, lang: str | None, template: 
         return render(cmap, "html", lang=lang).encode("utf-8")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
+        if fmt == "xlsx-matrix":
+            from ..matrix import export_matrix
+
+            return export_matrix(cmap, root / f"{stem}-matrix.xlsx", lang=lang).read_bytes()
         if fmt == "xlsx":
             from ..export.xlsx import export_xlsx
 
@@ -807,6 +812,27 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
                                    make_text)
         return {**result, "warnings": warnings}
 
+    @app.post("/api/file/import_matrix")
+    async def file_import_matrix(body: ImportBody) -> dict:
+        from ..matrix import import_matrix
+
+        source = wsp.resolve(body.source)
+        if not source.is_file():
+            raise AppError(404, "not-found", _("file not found: {path}", path=source))
+        warnings: list[str] = []
+
+        def make_text(path: Path) -> str:
+            try:
+                text, found = import_matrix(source, path.stem, normalize_language(body.language) or "zh")
+            except Exception as e:  # noqa: BLE001 — report spreadsheet parsing errors
+                raise AppError(400, "import", _("could not import {name}: {error}", name=source.name, error=e)) from e
+            warnings.extend(found)
+            return text
+
+        result = await create_file(body.path or str(source.with_suffix(".yaml")), body.force, body.overwrite,
+                                   make_text)
+        return {**result, "warnings": warnings}
+
     @app.post("/api/file/save_as")
     async def file_save_as(body: SaveAsBody) -> dict:
         writable()
@@ -930,9 +956,18 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
         except Exception as e:  # noqa: BLE001 — show the cause in the UI
             raise HTTPException(500, _("{fmt} export error: {error}", fmt=fmt, error=e)) from e
         name = f"{stem}{ext}" if ext != ".zip" else f"{stem}-{fmt}.zip"
+        if fmt == "xlsx-matrix":
+            name = f"{stem}-matrix.xlsx"
         if fmt == "pdf" and template and template != DEFAULT_TEMPLATE_NAME:
             name = f"{stem}-{template}.pdf"
-        disp = "attachment" if download or ext == ".zip" or fmt == "xlsx" else "inline"
+        disp = "attachment" if download or ext == ".zip" or fmt in ("xlsx", "xlsx-matrix") else "inline"
+        if fmt == "xlsx-matrix":
+            from urllib.parse import quote
+
+            return Response(data, media_type=media, headers={
+                "Content-Disposition": "attachment; filename*=UTF-8\x27\x27" + quote(name),
+                "Cache-Control": "no-store",
+            })
         return Response(data, media_type=media,
                         headers={"Content-Disposition": f'{disp}; filename="{name}"',
                                  "Cache-Control": "no-store"})

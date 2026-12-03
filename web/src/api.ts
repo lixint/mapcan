@@ -37,7 +37,7 @@ export const api = {
   updateCancel: () => call<UpdateInfo>("POST", "/api/update/cancel"),
   updateApply: () => call<{ ok: boolean }>("POST", "/api/update/apply"),
   setUser: (u: { name: string; github: string | null }) => call<UserProfile>("PUT", "/api/user", u),
-  list: (dir = "", kind: "yaml" | "dbc" = "yaml") =>
+  list: (dir = "", kind: "yaml" | "dbc" | "xlsx" = "yaml") =>
     call<FsList>("GET", `/api/fs/list?dir=${encodeURIComponent(dir)}&kind=${kind}`),
   open: (path: string, force = false) => call<SessionResult>("POST", "/api/file/open", { path, force }),
   newFile: (b: { path: string; template: string; title: string; language: string; force?: boolean; overwrite?: boolean }) =>
@@ -47,6 +47,8 @@ export const api = {
   // the map from a DBC file: written next to it (or to `path`) and opened
   importDbc: (b: { source: string; path?: string; language: string; force?: boolean; overwrite?: boolean }) =>
     call<SessionResult & { warnings: string[] }>("POST", "/api/file/import_dbc", b),
+  importMatrix: (b: { source: string; path?: string; language: string; force?: boolean; overwrite?: boolean }) =>
+    call<SessionResult & { warnings: string[] }>("POST", "/api/file/import_matrix", b),
   saveAs: (path: string, overwrite = false) => call<SessionResult>("POST", "/api/file/save_as", { path, overwrite }),
   close: (force = false) => call<SessionResult>("POST", "/api/file/close", { force }),
   state: () => call<State>("GET", "/api/state"),

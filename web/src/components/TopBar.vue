@@ -49,6 +49,7 @@ const DOCUMENTS: ExportItem[] = [
   { fmt: "html", label: "HTML", preview: "html" },
   { fmt: "md", label: "Markdown", preview: "md" },
   { fmt: "xlsx", label: "Excel", hint: ".xlsx" },
+  { fmt: "xlsx-matrix", label: "Excel (Communication Matrix)", hint: ".xlsx" },
 ];
 const DEV: ExportItem[] = [
   { fmt: "dbc", label: "DBC", hint: ".zip" },
@@ -197,6 +198,7 @@ onBeforeUnmount(() => {
         <button class="dd-icon" :disabled="store.meta?.readonly" @click="store.dialog = 'new'"><Icon name="plus" />{{ t("New map…") }}</button>
         <button class="dd-icon" @click="store.dialog = 'open'"><Icon name="folder" />{{ t("Open…") }}<kbd>Ctrl+O</kbd></button>
         <button class="dd-icon" :disabled="store.meta?.readonly" @click="store.dialog = 'import'"><Icon name="download" />{{ t("Import DBC…") }}</button>
+        <button class="dd-icon" :disabled="store.meta?.readonly" @click="store.dialog = 'import-matrix'"><Icon name="download" />{{ t("Import Excel Matrix…") }}</button>
         <template v-if="recentFiles.length">
           <div class="dd-title">{{ t("Recent") }}</div>
           <button v-for="r in recentFiles" :key="r.path" class="dd-icon dd-rec" :title="r.path"
