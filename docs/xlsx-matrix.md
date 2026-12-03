@@ -23,6 +23,15 @@ uv run mapcan export xlsx-matrix protocol.yaml -o protocol-matrix.xlsx
 uv run mapcan export xlsx protocol.yaml
 ```
 
+## 导出报文名称后缀
+
+导出菜单可勾选“报文名称附加周期（通讯矩阵 Excel / DBC）”，默认关闭，仅影响这两种导出文件，不修改源协议或原版 Excel 导出。周期报文追加 `_10ms` 等，事件报文追加 `_Event`，周期与事件追加 `_10ms_Event`，请求报文追加 `_OnRequest`，未指定发送方式保持原名。相同后缀不会重复追加；DBC 导出名称冲突会报错。
+
+```powershell
+uv run mapcan export xlsx-matrix protocol.yaml --append-timing
+uv run mapcan export dbc protocol.yaml --append-timing
+```
+
 ## GUI
 
 文件 → 导入 Excel 通讯矩阵，导出 → Excel（通讯矩阵）。使用现有软件文件浏览界面，系统原生文件选择器暂未适配 Excel。旧的 DBC 导入和官方 Excel 导出不变。

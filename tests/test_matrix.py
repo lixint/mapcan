@@ -198,3 +198,34 @@ def test_empty_map_defaults_to_explicit_can():
     res, report = validate_text(new_map_text("empty", "Test"))
     assert res.map is not None and not report.errors
     assert res.map.buses[0].protocol == "can"
+
+
+def test_export_timing_names_are_opt_in(tmp_path):
+    from mapcan.export.dbc import bus_database
+
+    path = tmp_path / "timing.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "CAN0"
+    ws.append(HEADERS)
+    ws.append(["Cyclic", "Normal", "0x101", None, "Cycle", 10, 8])
+    ws.append(["EventOnly", "Normal", "0x102", None, "Event", None, 8])
+    ws.append(["Both", "Normal", "0x103", None, "CycleAndEvent", 20, 8])
+    ws.append(["Request", "Normal", "0x104", None, "OnRequest", None, 8])
+    ws.append(["Unspecified", "Normal", "0x105", None, None, None, 8])
+    wb.save(path)
+    source, _ = import_matrix(path)
+    result, report = validate_text(source)
+    assert result.map is not None and not report.errors
+    bus = result.map.buses[0]
+    original = ["Cyclic", "EventOnly", "Both", "Request", "Unspecified"]
+    expected = ["Cyclic_10ms", "EventOnly_Event", "Both_20ms_Event", "Request_OnRequest", "Unspecified"]
+    for enabled, names in ((False, original), (True, expected)):
+        output = export_matrix(result.map, tmp_path / f"out-{enabled}.xlsx", append_timing=enabled)
+        book = load_workbook(output, data_only=True)
+        try:
+            assert [book["CAN0"].cell(i, 1).value for i in range(2, 7)] == names
+        finally:
+            book.close()
+        assert [m.name for m in bus_database(result.map, bus, append_timing=enabled).messages] == names
+    assert [f.name for f in bus.all_frames()] == original

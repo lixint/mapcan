@@ -299,3 +299,27 @@ describe("named value tables (#143)", () => {
     expect(namedTable({ data: null, text: "" }, null, "nope")).toEqual({ values: null, file: null, line: null, users: 0 });
   });
 });
+
+
+describe("J1939 frame identifiers", () => {
+  it("shows CAN ID and derived PGN for both original frames and receiver links", () => {
+    const map = { buses: [{ protocol: "j1939", devices: [
+      { name: "sender", frames: [{ name: "status", pgn: 0xffb0 }] },
+      { name: "receiver", frames: [] },
+    ] }] };
+    const rf = frame(["buses", 0, "devices", 0, "frames", 0], {
+      name: "status", can_id: 0x18ffb0ef, extended: true, device: "sender", sender: "sender", receivers: ["receiver"],
+    });
+    const nodes = find(buildTree(map, new Map([[pathKey(rf.path), rf]]), "en")[1], "frame");
+    expect(nodes).toHaveLength(2);
+    for (const node of nodes) {
+      expect(node.sub).toBe("ID 0x18FFB0EF · PGN 0xFFB0");
+      expect(node.search).toContain("0xffb0");
+    }
+  });
+  it("shows only the ID of a standard frame", () => {
+    const map = { buses: [{ protocol: "j1939", frames: [{ name: "custom" }] }] };
+    const rf = frame(["buses", 0, "frames", 0], { name: "custom", can_id: 0x123, extended: false });
+    expect(find(buildTree(map, new Map([[pathKey(rf.path), rf]]), "en")[1], "frame")[0].sub).toBe("0x123");
+  });
+});
