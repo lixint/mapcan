@@ -171,6 +171,24 @@ group("other nodes", () => {
     expect(sig({ signalEncoding: "number", bitLength: 6, values: { byte: 1, bit: 2, bit_length: 6 } })).not.toContain("byte_order");
   });
 
+  it("explicit and implicit Intel byte order each offer only Intel and Motorola", () => {
+    const def = field("signal", "byte_order");
+    for (const protocol of ["can", "canopen", "j1939"]) {
+      for (const order of [undefined, "little_endian", "big_endian"]) {
+        const c = ctx({ protocol, bitLength: 16, signalEncoding: "number",
+          values: order === undefined ? {} : { byte_order: order } });
+        const opts = optionsOf(def, c);
+        expect(opts.map(([, label]) => label)).toEqual(["little-endian (Intel)", "big-endian (Motorola)"]);
+        expect(opts.map(([v]) => v)).toEqual([order === "little_endian" ? "little_endian" : "", "big_endian"]);
+        // Both web and VS Code append unknown stored values: the current valid value must be present.
+        expect(opts.some(([v]) => v === (order ?? ""))).toBe(true);
+      }
+    }
+    expect(selectValue("little_endian")).toBe("little_endian");
+    expect(selectValue("")).toBeNull();
+    expect(selectValue("big_endian")).toBe("big_endian");
+  });
+
   it("CANopen and J1939 carry little-endian data: no byte order unless it is set", () => {
     for (const protocol of ["canopen", "j1939"]) {
       expect(visible("signal", ctx({ protocol, signalEncoding: "number", bitLength: 16 }))).not.toContain("byte_order");
