@@ -156,7 +156,7 @@ def bus_database(cmap: MapCan, bus: Bus, lang: str | None = None, *,
             dbc_specifics=msg_specifics,
             is_extended_frame=f.extended,
             is_fd=bus.fd,
-            protocol="j1939" if bus.protocol == "j1939" else None,
+            protocol="j1939" if bus.protocol == "j1939" and f.extended else None,
             strict=False,
         ))
     # Without dbc_specifics cantools writes no attributes (BA_) at all: the frame periods,

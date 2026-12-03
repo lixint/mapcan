@@ -95,10 +95,14 @@ group("frame", () => {
     expect(isRequired(field("frame", "length"), ctx({ protocol: "can" }))).toBe(true);
   });
 
-  it("no type outside CANopen; J1939 has a PGN and no 29-bit flag", () => {
+  it("no type outside CANopen; J1939 has a PGN and a persistent 29-bit flag", () => {
     const j = visible("frame", ctx({ protocol: "j1939", devices: [], owner: "ecu" }));
     expect(j).not.toContain("canopen");
-    expect(j).not.toContain("extended");
+    expect(j).toContain("extended");
+    const std = visible("frame", ctx({ protocol: "j1939", values: { id: 0x123, extended: false } }));
+    expect(std).toContain("extended");
+    expect(std).not.toContain("pgn");
+    expect(std).not.toContain("priority");
     expect(j).toEqual(expect.arrayContaining(["pgn", "priority"]));
     const c = visible("frame", ctx({ protocol: "can", devices: [], owner: "dev" }));
     expect(c).not.toContain("canopen");

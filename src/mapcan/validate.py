@@ -535,6 +535,8 @@ def _check_byte_order(ctx: _Ctx, bus) -> None:
     if bus.protocol not in ("canopen", "j1939"):
         return
     for frame in bus.all_frames():
+        if bus.protocol == "j1939" and not frame.extended:
+            continue
         for s in frame.signals:
             if s.byte_order != "big_endian" or s.encoding == "bytes":
                 continue
@@ -553,7 +555,7 @@ def _check_spn(ctx: _Ctx, bus) -> None:
         for s in frame.layout:
             if s.spn is None:
                 continue
-            if bus.protocol != "j1939":
+            if bus.protocol != "j1939" or not frame.extended:
                 ctx.emit("j1939-field-protocol", _("spn on a signal of a {protocol} bus", protocol=bus.protocol),
                          s._path + ("spn",))
             elif s.spn in seen:
@@ -566,7 +568,7 @@ def _check_spn(ctx: _Ctx, bus) -> None:
 
 def _is_tp(frame: Frame) -> bool:
     """A PGN sent with the J1939-21 transport protocol: longer than one frame of the bus."""
-    return frame.bus.protocol == "j1939" and frame.length > (64 if frame.bus.fd else 8)
+    return frame.bus.protocol == "j1939" and frame.extended and frame.length > (64 if frame.bus.fd else 8)
 
 
 def _tp_mode(frame: Frame) -> str:
@@ -779,7 +781,7 @@ def _check_frame(ctx: _Ctx, frame: Frame) -> None:
                                    "the frame to the sender and add {device!r} to receivers",
                                    name=frame.name, device=dev.name), p + ("sender",))
     j1939_fields = [k for k in ("pgn", "priority", "destination") if getattr(frame, k) is not None]
-    if j1939_fields and bus.protocol != "j1939":
+    if j1939_fields and (bus.protocol != "j1939" or not frame.extended):
         ctx.emit("j1939-field-protocol", _("{fields} set on a frame on a {protocol} bus",
                                            fields=", ".join(j1939_fields), protocol=bus.protocol),
                  p + (j1939_fields[0],))

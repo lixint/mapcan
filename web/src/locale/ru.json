@@ -544,5 +544,14 @@
   "CAN IDs, signal layouts and routing will be preserved. Protocol-specific fields not supported by the target will be removed (including SPN or CANopen object indexes). The conversion is one undo step. Continue?": "CAN ID, раскладки сигналов и маршруты сохранятся. Неподдерживаемые поля протокола (SPN или индексы объектов CANopen) будут удалены. Преобразование — один шаг отмены. Продолжить?",
   "Convert": "Преобразовать",
   "The map changed. Please retry protocol conversion.": "Карта изменилась. Повторите преобразование.",
-  "Append timing to frame names (matrix Excel / DBC)": "Добавить период к именам кадров (матрица Excel / DBC)"
+  "Append timing to frame names (matrix Excel / DBC)": "Добавить период к именам кадров (матрица Excel / DBC)",
+  "{field} must be an integer from 0 to {max}.": "Поле {field} должно быть целым от 0 до {max}.",
+  "Remove the signal SPNs before switching this frame to an 11-bit ID.": "Удалите SPN сигналов перед переходом на 11-битный ID.",
+  "Enter an 11-bit CAN ID (0x000–0x7FF) before clearing the 29-bit flag.": "Введите 11-битный CAN ID (0x000–0x7FF), прежде чем снять флаг 29 бит.",
+  "Set a valid 29-bit CAN ID before editing J1939 addressing.": "Задайте допустимый 29-битный CAN ID перед редактированием адресации J1939.",
+  "A PDU1 PGN must end in 00; enter the destination address separately.": "PGN PDU1 должен оканчиваться на 00; задайте адрес назначения отдельно.",
+  "The CAN ID source address differs from the sending node. Change the node address or select another sender first.": "Адрес источника CAN ID отличается от адреса отправителя. Сначала измените адрес узла или отправителя.",
+  "Source address (SA)": "Адрес источника (SA)",
+  "Calculate minimum and maximum": "Вычислить минимум и максимум",
+  "Full representable physical range; reserved and invalid codes are not excluded.": "Полный физический диапазон; зарезервированные и недействительные коды не исключаются."
 }

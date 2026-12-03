@@ -29,7 +29,8 @@ import RevisionTimeline from "./RevisionTimeline.vue";
 import { dictionary, kindOf, objectTypeOps, objectValue, SDO_FUNCTIONS, sdoEnabled, withSdo } from "../od";
 import ValueTable from "./ValueTable.vue";
 import { t } from "../i18n";
-import { protocolConversionOps, type BusProtocol } from "../protocolConversion";
+import { protocolConversionOps, decodeJ1939, type BusProtocol } from "../protocolConversion";
+import { linkedFrameOps, physicalRange, encodeJ1939 } from "../linkedFrame";
 
 
 const path = computed<Path>(() => store.selected);
@@ -110,8 +111,8 @@ const formCtx = computed<FormContext>(() => {
   const frame = kind.value === "frame" ? rframe.value : undefined;
   const form = FORMS[kind.value as FormKind] ?? [];
   return {
-    values: Object.fromEntries(form.flatMap((sec) => sec.fields).map((f) => [f.key, fieldValue(f)])),
-    protocol: bus ? bus.protocol ?? "canopen" : "",
+    values: Object.fromEntries(form.flatMap((sec) => sec.fields).map((f) => [f.key, kind.value === "frame" && ["pgn", "priority", "destination"].includes(f.key) ? shownValue(f) : fieldValue(f)])),
+    protocol: bus ? (bus.protocol === "j1939" && kind.value === "signal" && rframe.value?.extended === false ? "can" : bus.protocol ?? "canopen") : "",
     fd: !!bus?.fd,
     busBrs: typeof bus?.brs === "boolean" ? bus.brs : null,
     owner: kind.value === "frame" && path.value[2] === "devices"
@@ -161,7 +162,54 @@ function fieldValue(def: FieldDef) {
 }
 
 function shownValue(def: FieldDef) {
+  const rf = kind.value === "frame" ? rframe.value : undefined;
+  const bus = getAt(data.value, path.value.slice(0, 2));
+  if (bus?.protocol === "j1939" && rf?.can_id != null) {
+    if (def.key === "id") return rf.can_id;
+    if (def.key === "extended") return rf.extended;
+    if (rf.extended) {
+      const decoded = decodeJ1939(rf.can_id);
+      if (def.key === "pgn") return decoded.pgn;
+      if (def.key === "priority") return decoded.priority;
+      if (def.key === "destination") return decoded.da;
+    }
+  }
   return fieldValue(def);
+}
+
+function sendingAddress(fp: Path, rf?: ResolvedFrame): number | undefined {
+  const bus = getAt(data.value, fp.slice(0, 2));
+  const sender = rf?.sender ?? (fp[2] === "devices" ? getAt(data.value, fp.slice(0, 4))?.name : null);
+  return bus?.devices?.find((d: any) => d.name === sender)?.address;
+}
+const standaloneSA = computed(() => kind.value === "frame" && formCtx.value.protocol === "j1939" &&
+  rframe.value?.extended && rframe.value.can_id != null && sendingAddress(path.value, rframe.value) == null);
+function commitLinked(fp: Path, key: string, v: unknown) {
+  const rf = resolvedFrames.value.get(pathKey(fp));
+  try {
+    const ops = linkedFrameOps(fp, getAt(data.value, fp), rf, key, v, sendingAddress(fp, rf));
+    if (ops.length) void actions.apply(ops);
+  } catch (e) { toast(e instanceof Error ? e.message : String(e)); }
+}
+function setStandaloneSA(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const old = rframe.value?.can_id;
+  try {
+    const n = parseInteger(input.value);
+    commitLinked(path.value, "sa", n);
+  } catch (e) { toast(e instanceof Error ? e.message : String(e)); }
+  input.value = old == null ? "" : hex(old & 255, 2);
+}
+const calculatedRange = computed(() => {
+  if (kind.value !== "signal" || rsignal.value?.encoding !== "number" || rsignal.value.synthetic) return null;
+  return physicalRange(rsignal.value.bit_length, node.value?.representation ?? "unsigned",
+    node.value?.factor ?? 1, node.value?.offset ?? 0);
+});
+function applyCalculatedRange() {
+  if (readonly.value || !calculatedRange.value) return;
+  const [min, max] = calculatedRange.value;
+  void actions.apply([{ op: "set", path: [...path.value, "min"], value: min },
+    { op: "set", path: [...path.value, "max"], value: max }]);
 }
 
 function fieldPath(def: FieldDef): Path {
@@ -208,6 +256,23 @@ async function changeBusProtocol(bp: Path, value: unknown) {
 }
 
 function commit(def: FieldDef, value: unknown, at?: Path) {
+  const target = at ? at.slice(0, -def.key.split(".").length) : path.value;
+  const bus = getAt(data.value, target.slice(0, 2));
+  if (bus?.protocol === "j1939" && nodeKind(target) === "frame" && ["id", "pgn", "priority", "destination", "extended"].includes(def.key)) {
+    commitLinked(target, def.key, value); return;
+  }
+  if (bus?.protocol === "j1939" && nodeKind(target) === "device" && def.key === "address" && typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 253) {
+    const device = getAt(data.value, target);
+    const ops: Op[] = [{ op: "set", path: [...target, "address"], value }];
+    for (const rf of resolvedFrames.value.values()) {
+      if (rf.path[1] !== target[1] || rf.sender !== device.name || !rf.extended || rf.can_id == null) continue;
+      const f = getAt(data.value, rf.path);
+      if (f?.id == null) continue;
+      const d = decodeJ1939(rf.can_id);
+      ops.push(...linkedFrameOps(rf.path, f, rf, "id", encodeJ1939(d.pgn, d.priority, value, d.da ?? 255), value));
+    }
+    void actions.apply(ops); return;
+  }
   if (def.key === "protocol") {
     void changeBusProtocol(at ? at.slice(0, -1) : path.value, value);
     return;
@@ -1327,6 +1392,14 @@ async function setSelector(e: Event) {
                         :diags="fieldDiags(def)" :readonly="readonly"
                         :placeholder="placeholderFor(def)"
                         @commit="(v, at) => commit(def, v, at)" />
+            <label v-if="standaloneSA && sec.fields.some(f => f.key === 'pgn')" class="field half">
+              <span class="field-label">{{ t("Source address (SA)") }}</span>
+              <input class="mono" :value="hex((rframe?.can_id ?? 0) & 255, 2)" :readonly="readonly" @change="setStandaloneSA" />
+            </label>
+            <div v-if="kind === 'signal' && sec.fields.some(f => f.key === 'min')" class="field wide">
+              <button type="button" :disabled="readonly || !calculatedRange" @click="applyCalculatedRange">{{ t("Calculate minimum and maximum") }}</button>
+              <span class="field-hint">{{ t("Full representable physical range; reserved and invalid codes are not excluded.") }}</span>
+            </div>
           </div>
         </div>
         <!-- Multiplexing of the frame: the selector among its signals (#149); each switched signal names its

@@ -94,7 +94,10 @@ function toggle(v: string) {
 }
 
 function onBool(e: Event) {
-  emit("commit", (e.target as HTMLInputElement).checked ? true : null, props.path);
+  const input = e.target as HTMLInputElement;
+  const next = input.checked;
+  if (props.def.key === "extended") input.checked = !!props.value;
+  emit("commit", next ? true : null, props.path);
 }
 
 // Unit suggestions: the symbol in the map's document language, the translation in the tooltip.

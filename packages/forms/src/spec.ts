@@ -316,16 +316,16 @@ export const FORMS: Record<FormKind, Section[]> = {
         placeholder: (c) => (c.protocol === "can" ? "0x123" : t(N_("computed"))),
         when: (c) => c.protocol !== "canopen" || frameType(c) === "raw" || value(c, "id") != null,
         required: (c) => c.protocol === "can" || (c.protocol === "canopen" && frameType(c) === "raw") },
-      { key: "pgn", label: "PGN", type: "hex", half: true, placeholder: "0xF004", when: (c) => c.protocol === "j1939",
+      { key: "pgn", label: "PGN", type: "hex", half: true, placeholder: "0xF004", when: (c) => c.protocol === "j1939" && (value(c, "id") == null || value(c, "extended") === true),
         required: (c) => c.protocol === "j1939" && value(c, "id") == null },
       { key: "priority", label: N_("Priority"), type: "int", half: true, placeholder: "6",
-        when: (c) => c.protocol === "j1939" },
+        when: (c) => c.protocol === "j1939" && (value(c, "id") == null || value(c, "extended") === true) },
       { key: "destination", label: N_("Destination (DA)"), type: "hex", half: true, placeholder: "0xFF",
-        when: (c) => c.protocol === "j1939" && typeof value(c, "pgn") === "number"
+        when: (c) => c.protocol === "j1939" && (value(c, "id") == null || value(c, "extended") === true) && typeof value(c, "pgn") === "number"
           && (((value(c, "pgn") as number) >> 8) & 0xff) < 240 },
       // CANopen computes 11-bit IDs; a 29-bit one is only for a frame with an explicit ID
       { key: "extended", label: N_("29-bit ID"), type: "bool",
-        when: (c) => c.protocol === "can" || (c.protocol === "canopen" && frameType(c) === "raw") },
+        when: (c) => c.protocol === "can" || c.protocol === "j1939" || (c.protocol === "canopen" && frameType(c) === "raw") },
       { key: "brs", label: N_("Bit rate switch (BRS)"), type: "select", half: true,
         options: (c) => brsOptions(N_("as on the bus"), c.busBrs ?? true), when: (c) => c.fd },
     ] },

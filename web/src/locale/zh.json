@@ -544,5 +544,14 @@
   "CAN IDs, signal layouts and routing will be preserved. Protocol-specific fields not supported by the target will be removed (including SPN or CANopen object indexes). The conversion is one undo step. Continue?": "CAN ID、信号布局和收发关系保持不变。目标协议不支持的专用字段（包括 SPN 或 CANopen 对象索引）将被移除。本次转换可一次撤销。是否继续？",
   "Convert": "转换",
   "The map changed. Please retry protocol conversion.": "当前协议已发生变化，请重新执行转换。",
-  "Append timing to frame names (matrix Excel / DBC)": "报文名称附加周期（通讯矩阵 Excel / DBC）"
+  "Append timing to frame names (matrix Excel / DBC)": "报文名称附加周期（通讯矩阵 Excel / DBC）",
+  "{field} must be an integer from 0 to {max}.": "{field} 必须为 0～{max} 的整数。",
+  "Remove the signal SPNs before switching this frame to an 11-bit ID.": "切换为 11 位 ID 前，请先移除信号 SPN。",
+  "Enter an 11-bit CAN ID (0x000–0x7FF) before clearing the 29-bit flag.": "请先输入 11 位 CAN ID（0x000～0x7FF），再取消 29 位标志。",
+  "Set a valid 29-bit CAN ID before editing J1939 addressing.": "请先设置有效的 29 位 CAN ID，再编辑 J1939 寻址属性。",
+  "A PDU1 PGN must end in 00; enter the destination address separately.": "PDU1 的 PGN 低字节必须为 00，请单独填写目标地址。",
+  "The CAN ID source address differs from the sending node. Change the node address or select another sender first.": "CAN ID 源地址与发送节点不一致，请先修改节点地址或选择其他发送节点。",
+  "Source address (SA)": "源地址（SA）",
+  "Calculate minimum and maximum": "自动计算最小值和最大值",
+  "Full representable physical range; reserved and invalid codes are not excluded.": "按完整可表示物理范围计算，不排除保留值和无效值。"
 }

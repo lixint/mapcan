@@ -131,6 +131,10 @@ export const addFrame = exclusive(function addFrame(ownerPath: Path): Promise<bo
     while (used.has(pgn) && pgn < 0xffff) pgn++;
     value.pgn = pgn;
     value.priority = 6;
+    if (!isDevice || owner.address == null) {
+      value.id = (6 << 26) | (pgn << 8) | 0xff;
+      value.extended = true;
+    }
     value.length = 8;
     value.cycle_ms = 100;
     value.signals = [];
