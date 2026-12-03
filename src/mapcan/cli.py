@@ -603,10 +603,12 @@ def import_matrix_cmd(
     lang: str = typer.Option("zh", "--lang"),
     force: bool = typer.Option(False, "--force"),
     motorola: str = typer.Option("msb", "--motorola"),
+    sheet: list[str] = typer.Option([], "--sheet", help="Worksheet name (repeat to select multiple)."),
+    all_sheets: bool = typer.Option(False, "--all-sheets", help="Import all compatible worksheets."),
 ) -> None:
     _need("xlsx")
     from .i18n import normalize_language
-    from .matrix import import_matrix
+    from .matrix import import_matrix, inspect_sheets
 
     target = _default_out(path, ".yaml", out)
     if target.exists() and not force:
@@ -614,7 +616,14 @@ def import_matrix_cmd(
     doc_lang = normalize_language(lang)
     if doc_lang is None:
         raise typer.BadParameter("Unknown language")
-    source, warnings = import_matrix(path, title, doc_lang, motorola)
+    if all_sheets and sheet:
+        raise typer.BadParameter("Use --sheet or --all-sheets, not both.")
+    selected = [s["name"] for s in inspect_sheets(path) if s["compatible"]] if all_sheets else sheet or None
+    try:
+        source, warnings = import_matrix(path, title, doc_lang, motorola, sheets=selected)
+    except ValueError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from exc
     for warning in warnings:
         _warn(warning)
     target.parent.mkdir(parents=True, exist_ok=True)

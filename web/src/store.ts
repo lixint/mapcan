@@ -362,15 +362,15 @@ export const actions = {
     }
     return ok;
   },
-  importMatrix: async (source: string, language: string): Promise<boolean> => {
+  importMatrix: async (source: string, language: string, sheets: string[]): Promise<boolean> => {
     let warnings: string[] = [];
     const ok = await switchFile(async (force) => {
       let r;
       try {
-        r = await api.importMatrix({ source, language, force });
+        r = await api.importMatrix({ source, language, sheets, force });
       } catch (e) {
         if (!(e instanceof ApiError && e.code === "exists" && (await askOverwrite(e.message)))) throw e;
-        r = await api.importMatrix({ source, language, force, overwrite: true });
+        r = await api.importMatrix({ source, language, sheets, force, overwrite: true });
       }
       warnings = r.warnings;
       return r;

@@ -516,5 +516,13 @@
   "Excel matrix imported": "Матрица Excel импортирована",
   "This folder contains no Excel files or subfolders.": "В этой папке нет файлов Excel или подпапок.",
   "matrix.xlsx or a full path": "matrix.xlsx или полный путь",
-  "The map is written next to the Excel file, with its name.": "Карта сохраняется рядом с файлом Excel, с его именем."
+  "The map is written next to the Excel file, with its name.": "Карта сохраняется рядом с файлом Excel, с его именем.",
+  "Select at least one worksheet.": "Выберите хотя бы один лист.",
+  "No worksheets match the communication matrix template.": "Нет листов, соответствующих шаблону матрицы.",
+  "Select worksheets to import": "Выберите листы для импорта",
+  "Select all compatible worksheets": "Выбрать все подходящие листы",
+  "Clear selection": "Снять выбор",
+  "{n} worksheets selected": "Выбрано листов: {n}",
+  "Incompatible template": "Несовместимый шаблон",
+  "Read worksheets": "Читать листы"
 }

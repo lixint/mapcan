@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 import re
 from pathlib import Path
 
@@ -142,15 +143,81 @@ def _header(s) -> str:
     return re.sub(r"\s+", "", _string(s)).casefold()
 
 
-def _read_signal(row, used, where, warnings, motorola):
+def inspect_sheets(path: str | Path) -> list[dict]:
+    """List all worksheets and whether their headers match the matrix."""
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        return [{"name": ws.title, "compatible": tuple(map(_header, next(
+            ws.iter_rows(min_row=1, max_row=1, max_col=31, values_only=True), ()))) ==
+            tuple(map(_header, HEADERS))} for ws in wb.worksheets]
+    finally:
+        wb.close()
+
+
+class MatrixInputError(ValueError):
+    """An error already annotated with its Excel source location."""
+
+
+def _zh(lang):
+    return lang == "zh" or os.environ.get("MAPCAN_UI_LANG", "").lower().startswith("zh")
+
+
+def _location(sheet, number, row, frame, zh):
+    def at(*cols):
+        cells = ", ".join(f"{get_column_letter(col + 1)}{number}" for col in cols)
+        location = f"{sheet}!{cells or number}"
+        label = " / ".join(str(x) for x in (frame, row[7] if not row[0] or row[13] is not None else None) if x)
+        fields = " / ".join(HEADERS[col].split("\n")[-1 if zh else 0] for col in cols)
+        return f"{location} [{label}]" + (f" ({fields})" if fields else "")
+    return at
+
+
+def _read_cell(row, col, parse, loc, zh, *args):
+    try:
+        return parse(row[col], *args)
+    except (ValueError, TypeError, OverflowError) as exc:
+        detail = f"无法解析单元格值 {row[col]!r}，请检查数值格式" if zh else f"Cannot parse cell value {row[col]!r}"
+        raise MatrixInputError(f"{loc(col)}: {detail}") from exc
+
+
+def _native_message(d, locations, zh):
+    node = tuple(d.node)
+    for n in range(len(node), 1, -1):
+        if node[:n] in locations:
+            loc, row, signal = locations[node[:n]]
+            field = node[n] if n < len(node) else ""
+            if n == 2:
+                return f"{loc()}: {d.message} [{d.code}]"
+            columns = {"name": (7,) if signal else (0,), "title": (7,) if signal else (0,),
+                       "description": (8,) if signal else (7,), "id": (2,), "pgn": (2,), "priority": (2,),
+                       "destination": (2,), "extended": (1, 2), "length": (6,), "cycle_ms": (5,),
+                       "trigger": (4,), "start_bit": (10,), "byte": (10,), "bit": (10,),
+                       "bit_length": (13,), "byte_order": (9,), "representation": (14,),
+                       "factor": (15,), "offset": (16,), "min": (17,), "max": (18,),
+                       "initial": (21,), "unit": (25,), "values": (26,), "comment": (27,)}
+            cols = columns.get(field, ())
+            if field == "invalid_raw":
+                cols = tuple(i for i in (22, 23) if row[i] not in (None, "")) or (22, 23)
+                if d.code == "invalid-in-range":
+                    msg = (f"无效值/错误值（{', '.join(str(row[i]) for i in cols)}）与正常物理范围 "
+                           f"{row[17]}～{row[18]} 重叠；请检查 R/S 列及 W/X 列的定义。"
+                           if zh else d.message)
+                    return f"{loc(*cols, 17, 18)}: {msg} [{d.code}]"
+                if d.code == "invalid-overflow" and zh:
+                    return f"{loc(*cols, 13)}: 无效值/错误值超出 {row[13]} bit 的编码范围。 [{d.code}]"
+            return f"{loc(*cols)}: {d.message} [{d.code}]"
+    return f"{d.path or 'YAML'}: {d.message} [{d.code}]"
+
+
+def _read_signal(row, used, loc, warnings, motorola, zh):
     original = _string(row[7])
     name = _name(original, used, "Signal")
-    start, length = _int(row[10]), _int(row[13])
+    start, length = (_read_cell(row, i, _int, loc, zh) for i in (10, 13))
     order = _string(row[9]).lower()
     if order not in ("intel", "motorola"):
-        raise ValueError(f"{where}: Byte Order must be Intel or Motorola")
+        raise MatrixInputError(f"{loc(9)}: " + ("字节序必须为 Intel 或 Motorola" if zh else "Byte Order must be Intel or Motorola"))
     if start < 0 or not 1 <= length <= 64:
-        raise ValueError(f"{where}: unsupported start bit or bit length")
+        raise MatrixInputError(f"{loc(10, 13)}: " + ("起始位不能为负，位长度须为 1～64" if zh else "Unsupported start bit or bit length"))
     big = order == "motorola"
     start = bits.lsb_from_msb(start, length) if big and motorola == "msb" else start
     kind = _string(row[14]).lower()
@@ -158,13 +225,13 @@ def _read_signal(row, used, where, warnings, motorola):
                        "signed": "twos_complement", "int": "twos_complement", "有符号": "twos_complement",
                        "float": "float", "double": "float", "浮点": "float"}
     if kind not in representations:
-        raise ValueError(f"{where}: unsupported Data Type {row[14]!r}")
+        raise MatrixInputError(f"{loc(14)}: " + (f"不支持的数据类型 {row[14]!r}" if zh else f"Unsupported Data Type {row[14]!r}"))
     rep = representations[kind]
     if rep == "float":
-        raise ValueError(f"{where}: IEEE 754 signals require a defined hexadecimal representation; not supported yet")
-    factor, offset = _float(row[15], 1), _float(row[16], 0)
+        raise MatrixInputError(f"{loc(14, 21)}: " + ("暂不支持 IEEE 754 浮点信号及其十六进制初始值" if zh else "IEEE 754 signals are not supported yet"))
+    factor, offset = _read_cell(row, 15, _float, loc, zh, 1), _read_cell(row, 16, _float, loc, zh, 0)
     if factor == 0:
-        raise ValueError(f"{where}: zero resolution")
+        raise MatrixInputError(f"{loc(15)}: " + ("精度不能为 0" if zh else "Zero resolution"))
     s = {"name": name, "title": original, "encoding": "number", "start_bit": start, "bit_length": length,
          "byte_order": "big_endian" if big else "little_endian", "representation": rep,
          "factor": factor, "offset": offset}
@@ -177,40 +244,40 @@ def _read_signal(row, used, where, warnings, motorola):
         if row[index] not in (None, ""):
             meta[key] = row[index]
     if meta:
-        warnings.append(f"{where}: Excel-only fields retained in remarks: {', '.join(meta)}")
+        warnings.append(f"{loc(*(i for i in (11, 12, 24) if row[i] not in (None, '')))}: " +
+                        ("模板专用字段已保留在备注中" if zh else "Excel-only fields retained in remarks"))
     low, high = bits.raw_range(length, rep == "twos_complement")
-    if rep == "float":
-        low, high = -math.inf, math.inf
     physical = sorted((low * factor + offset, high * factor + offset))
     for index, key in ((17, "min"), (18, "max")):
-        value = _float(row[index])
+        value = _read_cell(row, index, _float, loc, zh)
         if value is not None:
             if physical[0] <= value <= physical[1]:
                 s[key] = value
             else:
                 meta["source_" + key] = value
-                warnings.append(f"{where}: {key}={value} outside representable range; original retained in remarks")
+                warnings.append(f"{loc(index)}: " + (f"填写值 {value:g} 超出 {length} bit 可表示的物理范围 "
+                                f"{physical[0]:g}～{physical[1]:g}（精度={factor:g}，偏移量={offset:g}）。"
+                                f"请检查该单元格及 N/P/Q 列；原值保留在备注中。" if zh else
+                                f"{key}={value:g} outside representable range {physical[0]:g}..{physical[1]:g}; original retained in remarks"))
     if s.get("min", physical[0]) > s.get("max", physical[1]):
-        raise ValueError(f"{where}: minimum exceeds maximum")
+        raise MatrixInputError(f"{loc(17, 18)}: " + ("物理最小值大于最大值" if zh else "Minimum exceeds maximum"))
     for index, key in ((19, "raw_min"), (20, "raw_max")):
         if row[index] not in (None, ""):
-            raw = _int(row[index])
+            raw = _read_cell(row, index, _int, loc, zh)
             if not low <= raw <= high:
-                warnings.append(f"{where}: {key}={raw} outside representable range")
+                warnings.append(f"{loc(index)}: " + (f"填写值 {raw} 超出 {length} bit 原始值范围 {low}～{high}" if zh else f"{key}={raw} outside representable range {low}..{high}"))
             meta[key] = raw
     raw_init = row[21]
     if raw_init not in (None, ""):
-        if rep == "float":
-            raise ValueError(f"{where}: floating-point hexadecimal initial values need explicit interpretation")
-        raw = _int(raw_init)
+        raw = _read_cell(row, 21, _int, loc, zh)
         if rep == "twos_complement" and 0 <= raw < (1 << length) and raw > high:
             raw -= 1 << length
         if not low <= raw <= high:
-            raise ValueError(f"{where}: initial value outside raw range")
+            raise MatrixInputError(f"{loc(21)}: " + (f"初始值超出原始值范围 {low}～{high}" if zh else "Initial value outside raw range"))
         s["initial"] = raw * factor + offset
     invalid = {}
     for index, key in ((22, "not_available"), (23, "error")):
-        if (raw := _raw(row[index])) is not None:
+        if (raw := _read_cell(row, index, _raw, loc, zh)) is not None:
             invalid[key] = raw
     if invalid:
         s["invalid_raw"] = invalid
@@ -234,40 +301,52 @@ def _read_signal(row, used, where, warnings, motorola):
 
 
 def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
-                  motorola: str = "msb") -> tuple[str, list[str]]:
+                  motorola: str = "msb", sheets: list[str] | None = None) -> tuple[str, list[str]]:
     """Read one bus per sheet. Ignore D; derive J1939 fields from extended IDs in C."""
     if motorola not in ("msb", "lsb"):
         raise ValueError("Motorola convention must be msb or lsb")
     path = Path(path)
     warnings: list[str] = []
     buses, bus_names = [], set()
+    origins = {}
+    zh = _zh(lang)
     wb = load_workbook(path, read_only=True, data_only=True)
     try:
+        if sheets is None:
+            if len(wb.worksheets) != 1:
+                raise ValueError("请选择要导入的工作表" if zh else "Select worksheets explicitly for a multi-sheet workbook")
+            sheets = [wb.worksheets[0].title]
+        if not sheets or len(sheets) != len(set(sheets)) or any(s not in wb.sheetnames for s in sheets):
+            raise ValueError("工作表选择为空、重复或不存在" if zh else "Empty, duplicate or unknown sheet selection")
         for ws in wb.worksheets:
+            if ws.title not in sheets:
+                continue
             rows = ws.iter_rows(max_col=31, values_only=True)
             header = next(rows, ())
             if not header or _header(header[0]) != _header(HEADERS[0]):
-                warnings.append(f"{ws.title}: skipped sheet without matrix header")
-                continue
+                raise MatrixInputError(f"{ws.title}!A1: " + ("工作表不符合通讯矩阵模板" if zh else "No communication matrix header"))
             if tuple(map(_header, header)) != tuple(map(_header, HEADERS)):
-                raise ValueError(f"{ws.title}: expected the 31-column A:AE matrix header")
+                bad = next((n for n, (actual, expected) in enumerate(zip(header, HEADERS)) if _header(actual) != _header(expected)), 0)
+                raise MatrixInputError(f"{ws.title}!{get_column_letter(bad + 1)}1: " +
+                                       (f"表头不匹配，应为 {HEADERS[bad]!r}" if zh else f"Expected header {HEADERS[bad]!r}"))
             bus = {"name": _name(ws.title, bus_names, "CAN"), "title": ws.title, "protocol": "can",
                    "devices": [], "frames": []}
             frame_names, frame_ids = set(), set()
             current, signal_names = None, set()
 
             for i, row in enumerate(rows, 2):
-                where = f"{ws.title}!{i}"
+                loc = _location(ws.title, i, row, _string(row[0]) or (current or {}).get("title"), zh)
+                where = loc()
                 if not any(x not in (None, "") for col, x in enumerate(row) if col != 3):
                     continue
                 try:
                     if row[0] not in (None, ""):
                         name = _name(row[0], frame_names, "Frame")
-                        can_id, length = _int(row[2]), _int(row[6])
+                        can_id, length = (_read_cell(row, col, _int, loc, zh) for col in (2, 6))
                         if not 0 <= can_id <= 0x1FFFFFFF or can_id in frame_ids:
-                            raise ValueError("invalid or duplicate CAN ID")
+                            raise MatrixInputError(f"{loc(2)}: " + (f"CAN ID 无效或重复：{row[2]}" if zh else "Invalid or duplicate CAN ID"))
                         if length not in (*range(9), 12, 16, 20, 24, 32, 48, 64):
-                            raise ValueError("invalid CAN/CAN FD data length")
+                            raise MatrixInputError(f"{loc(6)}: " + (f"CAN/CAN FD 报文长度无效：{length}" if zh else "Invalid CAN/CAN FD data length"))
                         frame_ids.add(can_id)
                         if length > 8:
                             bus["fd"] = True
@@ -275,14 +354,14 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                                    "extended": can_id > 0x7FF or _string(row[1]).casefold() == "extended",
                                    "length": length, "signals": []}
                         if row[5] not in (None, ""):
-                            current["cycle_ms"] = _int(row[5])
+                            current["cycle_ms"] = _read_cell(row, 5, _int, loc, zh)
                         send = _string(row[4]).casefold().replace(" ", "")
                         if send in ("event", "spontaneous", "cyclicandspontaneous", "cycleandevent"):
                             current["trigger"] = "event"
                         elif send in ("onrequest", "request"):
                             current["trigger"] = "on_request"
                         elif send not in ("", "cycle", "cyclic"):
-                            warnings.append(f"{where}: send type not directly supported: {row[4]}")
+                            warnings.append(f"{loc(4)}: " + (f"暂不支持发送类型 {row[4]!r}，原值保留在备注" if zh else f"Send type not directly supported: {row[4]}"))
                         meta = {k: row[j] for j, k in ((1, "message_type"), (4, "message_send_type"),
                                 (28, "fast_cycle"), (29, "repetitions"), (30, "delay"))
                                 if row[j] not in (None, "")}
@@ -292,17 +371,22 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                         if note:
                             current["comment"] = note
                         bus["frames"].append(current)
+                        origins[id(current)] = (loc, row, False)
                         signal_names = set()
                     if row[7] not in (None, "") and (row[0] in (None, "") or row[13] not in (None, "")):
                         if current is None:
-                            raise ValueError("signal precedes its message row")
-                        signal = _read_signal(row, signal_names, where, warnings, motorola)
+                            raise MatrixInputError(f"{loc(7)}: " + ("信号行之前缺少报文行" if zh else "Signal precedes its message row"))
+                        signal = _read_signal(row, signal_names, loc, warnings, motorola, zh)
+                        origins[id(signal)] = (loc, row, True)
                         current["signals"].append(signal)
                     elif row[0] in (None, ""):
-                        raise ValueError("unrecognized nonempty row")
+                        raise MatrixInputError(f"{loc()}: " + ("无法识别非空行，请检查报文或信号名称" if zh else "Unrecognized nonempty row"))
+                except MatrixInputError:
+                    raise
                 except (TypeError, ValueError, OverflowError) as e:
                     raise ValueError(f"{where}: {e}") from e
             if frame_ids:
+                origins[id(bus)] = (_location(ws.title, 1, (None,) * 31, ws.title, zh), header, False)
                 # A sheet containing only extended frames is treated as J1939.
                 # Mixed and standard-ID sheets retain explicit CAN IDs, avoiding
                 # any forced J1939 interpretation of standard frames.
@@ -328,7 +412,8 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                             # Reserved/null source addresses cannot be normal nodes.
                             # Keep the exact ID and still expose the derived PGN.
                             external.append(frame)
-                            warnings.append(f"{ws.title}: {frame['name']} has reserved source address 0x{sa:02X}; kept explicit ID")
+                            warnings.append(f"{origins[id(frame)][0](2)}: " +
+                                            (f"源地址 0x{sa:02X} 为保留地址，保留显式 ID" if zh else f"Reserved source address 0x{sa:02X}; kept explicit ID"))
                     bus["devices"] = list(owners.values())
                     bus["frames"] = external
                 else:
@@ -336,10 +421,12 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                     # directly from each extended ID, never from stored D values.
                     pass
                 buses.append(bus)
+            else:
+                raise MatrixInputError(f"{ws.title}!A2: " + ("未找到报文" if zh else "No messages found"))
     finally:
         wb.close()
     if not buses:
-        raise ValueError("No communication matrix sheets found")
+        raise ValueError("未找到通讯矩阵工作表" if zh else "No communication matrix sheets found")
     doc = {"mapcan": 2, "document": {"title": title or path.stem, "language": lang},
            "lint": {"signal_name": "any", "frame_name": "any", "device_name": "any", "value_name": "any"},
            "buses": buses}
@@ -349,10 +436,26 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
     buf = io.StringIO()
     y.dump(doc, buf)
     source = buf.getvalue()
+    locations = {}
+    for bi, bus in enumerate(buses):
+        bp = ("buses", bi)
+        locations[bp] = origins[id(bus)]
+        frame_lists = [(bp + ("frames",), bus["frames"])]
+        frame_lists.extend((bp + ("devices", di, "frames"), dev["frames"])
+                           for di, dev in enumerate(bus["devices"]))
+        for prefix, frames in frame_lists:
+            if len(prefix) > 3 and frames:
+                locations[prefix[:-1]] = origins[id(frames[0])]
+            for fi, frame in enumerate(frames):
+                fp = prefix + (fi,)
+                locations[fp] = origins[id(frame)]
+                for si, signal in enumerate(frame["signals"]):
+                    locations[fp + ("signals", si)] = origins[id(signal)]
     result, report = validate_text(source)
     if result.map is None or report.errors:
-        raise ValueError("; ".join(d.message for d in report.diagnostics if d.level == "error") or "Invalid matrix")
-    warnings.extend(d.message for d in report.diagnostics if d.level != "info")
+        raise ValueError("\n".join(_native_message(d, locations, zh) for d in report.diagnostics
+                                   if d.level == "error") or "Invalid matrix")
+    warnings.extend(_native_message(d, locations, zh) for d in report.diagnostics if d.level != "info")
     return source, warnings
 
 

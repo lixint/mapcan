@@ -516,5 +516,13 @@
   "Excel matrix imported": "通讯矩阵已导入",
   "This folder contains no Excel files or subfolders.": "此文件夹没有 Excel 文件或子文件夹。",
   "matrix.xlsx or a full path": "matrix.xlsx 或完整路径",
-  "The map is written next to the Excel file, with its name.": "将在 Excel 文件所在目录生成同名 YAML 协议。"
+  "The map is written next to the Excel file, with its name.": "将在 Excel 文件所在目录生成同名 YAML 协议。",
+  "Select at least one worksheet.": "请至少选择一个工作表。",
+  "No worksheets match the communication matrix template.": "没有符合通讯矩阵模板的工作表。",
+  "Select worksheets to import": "选择要导入的工作表",
+  "Select all compatible worksheets": "全选符合模板的工作表",
+  "Clear selection": "取消全选",
+  "{n} worksheets selected": "已选择 {n} 个工作表",
+  "Incompatible template": "不符合模板",
+  "Read worksheets": "读取工作表"
 }
