@@ -417,6 +417,21 @@ def export_xlsx_cmd(
     _done(export_xlsx(res.map, _default_out(path, ".xlsx", out), XlsxStyle.load(style), lang))
 
 
+@export_app.command("xlsx-matrix", help="Export the A:AE communication matrix.")
+def export_matrix_cmd(
+    path: Path = MapArg,
+    out: Optional[Path] = typer.Option(None, "-o", "--output"),
+    lang: Optional[str] = LangOpt,
+    force: bool = ForceOpt,
+    motorola: str = typer.Option("msb", "--motorola"),
+) -> None:
+    _need("xlsx")
+    from .matrix import export_matrix
+
+    res = _load_checked(path, force)
+    _done(export_matrix(res.map, out or path.with_name(path.stem + "-matrix.xlsx"), lang, motorola))
+
+
 @export_app.command("pdf", help=_("PDF via Typst: title page, contents, bit diagrams, tables; ESKD template."))
 def export_pdf_cmd(
     path: Path = MapArg,
@@ -576,6 +591,36 @@ def import_dbc_cmd(
     target.write_text(text, encoding="utf-8")
     _done(target)
     _res, report = validate_file(target)
+    _print_report(report)
+    typer.echo(_summary(report))
+
+
+@import_app.command("xlsx-matrix", help="Import the A:AE communication matrix.")
+def import_matrix_cmd(
+    path: Path = typer.Argument(..., exists=True, dir_okay=False, readable=True),
+    out: Optional[Path] = typer.Option(None, "-o", "--output"),
+    title: Optional[str] = typer.Option(None, "--title"),
+    lang: str = typer.Option("zh", "--lang"),
+    force: bool = typer.Option(False, "--force"),
+    motorola: str = typer.Option("msb", "--motorola"),
+) -> None:
+    _need("xlsx")
+    from .i18n import normalize_language
+    from .matrix import import_matrix
+
+    target = _default_out(path, ".yaml", out)
+    if target.exists() and not force:
+        raise typer.BadParameter(f"{target} already exists; give another -o or --force")
+    doc_lang = normalize_language(lang)
+    if doc_lang is None:
+        raise typer.BadParameter("Unknown language")
+    source, warnings = import_matrix(path, title, doc_lang, motorola)
+    for warning in warnings:
+        _warn(warning)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(source, encoding="utf-8")
+    _done(target)
+    _, report = validate_file(target)
     _print_report(report)
     typer.echo(_summary(report))
 
