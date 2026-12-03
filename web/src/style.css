@@ -1099,3 +1099,13 @@ h2 .renamable.secondary { color: var(--muted); }
 
 .frame-row-actions button + button { margin-left: 6px; }
 .frame-row-actions button.danger:not(:disabled) { color: var(--error); }
+
+/* Signal drag/drop in the canonical frame tree. */
+.tree-row[draggable="true"] { cursor: grab; }
+.tree-row.signal-dragging { opacity: .55; }
+.tree-row.signal-drop-inside { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-soft); }
+.tree-row.signal-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.tree-row.signal-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.signal-transfer-input { display: flex; align-items: center; gap: 8px; }
+.signal-transfer-input input { flex: 1; min-width: 0; }
+.signal-transfer-input button { flex: none; }

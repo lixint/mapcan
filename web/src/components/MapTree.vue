@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // Tree "document → history; bus → device → frame → signal → flag" with search by name, ID and description.
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from "vue";
-import { pathKey, treeSelectionChain, type TreeNode } from "../model";
+import { getAt, isLink, pathKey, samePath, startsWith, treeSelectionChain, type TreeNode } from "../model";
 import { actions, askUser, store, tree, viewData, toast, resolvedFrames } from "../store";
 import { addBus, addDevice, addFrame, addSignal, addSdo, removeNode, detachFrame, canDetachFrame } from "../edit";
 import { treeActions, treeActionPath, destructiveTreeAction, type TreeAction } from "../treeContext";
 import TreeItem from "./TreeItem.vue";
 import { N_, t } from "../i18n";
+import { firstFreeStart, suggestedName, transferContext, planSignalTransfer } from "../signalTransfer";
+import type { Path } from "../types";
 
 const labels: Record<TreeAction,string> = {
   addBus:N_("New bus"), addDevice:N_("New device"), addFrame:N_("New frame"),
@@ -106,6 +108,158 @@ const expanded = ref(new Set<string>(["document", "buses/0", "buses/0/@frames", 
 
 const q = computed(() => query.value.trim().toLowerCase());
 
+// HTML drag/drop is delegated to the tree root; only canonical signal rows can be dragged.
+type DropSide = "before" | "after" | "inside";
+interface DragState { source: Path; key: string; version: number; session: number }
+interface DropTarget { frame: Path; key: string; side: DropSide; before?: number }
+interface TransferDraft extends DragState { target: Path; before?: number; copy: boolean; name: string; start: string; extend: boolean }
+const drag = ref<DragState|null>(null);
+const dropTarget = ref<DropTarget|null>(null);
+const transfer = ref<TransferDraft|null>(null);
+const transferBusy = ref(false);
+let expandTimer: ReturnType<typeof setTimeout>|undefined;
+
+function live(s: DragState): boolean {
+  return !!store.state && !store.state.readonly && !store.busy && store.tab==="editor" &&
+    store.state.version===s.version && store.state.session_id===s.session;
+}
+function localBus(path:Path):boolean {
+  const bp=path.slice(0,2);
+  return !(store.state?.included ?? []).some(part=>startsWith(part.path,bp)||startsWith(bp,part.path));
+}
+const indexedNodes = computed(()=>{
+  const map=new Map<string,TreeNode>();
+  const visit=(n:TreeNode)=>{map.set(n.key,n);n.children.forEach(visit);};
+  tree.value.forEach(visit);
+  return map;
+});
+function rowOf(e:DragEvent):HTMLElement|null {
+  return e.target instanceof Element ? e.target.closest<HTMLElement>(".tree-row[data-key]") : null;
+}
+function nodeOf(row:HTMLElement|null):TreeNode|undefined {
+  return row ? indexedNodes.value.get(row.dataset.key ?? "") : undefined;
+}
+function clearTarget(){
+  if(expandTimer!==undefined) clearTimeout(expandTimer);
+  expandTimer=undefined;
+  dropTarget.value=null;
+}
+function endDrag(){clearTarget();drag.value=null;}
+function startDrag(e:DragEvent){
+  const n=nodeOf(rowOf(e)), state=store.state;
+  if(!n || n.kind!=="signal" || n.folder || isLink(n) || !state || state.readonly || store.busy || store.tab!=="editor" ||
+      !e.dataTransfer || !localBus(n.path)) {
+    e.preventDefault();
+    if(n?.kind==="signal" && !localBus(n.path)) toast(t("Signal transfer on a bus with included files is not supported yet."));
+    return;
+  }
+  closeMenu();
+  drag.value={source:[...n.path],key:n.key,version:state.version,session:state.session_id};
+  e.dataTransfer.effectAllowed="copyMove";
+  // Firefox requires data. Use a private type; other drops never become edits.
+  e.dataTransfer.setData("application/x-mapcan-signal",n.key);
+}
+function targetOf(e:DragEvent):DropTarget|null{
+  const row=rowOf(e), n=nodeOf(row);
+  if(!row || !n || n.folder || isLink(n) || (n.kind!=="frame" && n.kind!=="signal")) return null;
+  if(n.kind==="frame") return {frame:n.path,key:n.key,side:"inside"};
+  const b=row.getBoundingClientRect(), after=e.clientY>b.top+b.height/2;
+  return {frame:n.path.slice(0,-2),key:n.key,side:after?"after":"before",before:Number(n.path.at(-1))+(after?1:0)};
+}
+function overDrag(e:DragEvent){
+  const s=drag.value;
+  if(!s || !e.dataTransfer) return;
+  // Prevent a browser's default text/file drop, even on an invalid internal target.
+  e.preventDefault();
+  const target=targetOf(e);
+  if(!live(s)||!target||!samePath(s.source.slice(0,2),target.frame.slice(0,2))||!localBus(target.frame)){
+    e.dataTransfer.dropEffect="none";clearTarget();return;
+  }
+  // Invalid mux/SDO destinations remain blocked at drop with an explanatory error.
+  e.dataTransfer.dropEffect=e.ctrlKey?"copy":"move";
+  if(dropTarget.value?.key===target.key && dropTarget.value.side===target.side) return;
+  clearTarget();dropTarget.value=target;
+  if(target.side==="inside"&&!expanded.value.has(target.key)){
+    expandTimer=setTimeout(()=>{
+      if(dropTarget.value?.key===target.key && drag.value){
+        expanded.value=new Set([...expanded.value,target.key]);
+      }
+    },550);
+  }
+}
+function leaveDrag(e:DragEvent){
+  if(e.currentTarget instanceof Element && e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+  clearTarget();
+}
+const transferContextValue=computed(()=>{
+  const d=transfer.value;
+  if(!d) return null;
+  try{return transferContext(viewData.value,d.source,d.target,resolvedFrames.value,d.copy);}
+  catch{return null;}
+});
+const transferPreview=computed(()=>{
+  const d=transfer.value;
+  if(!d) return {plan:null,error:""};
+  try{
+    if(!d.start.trim()) throw new Error(t("Enter a valid start bit."));
+    return {plan:planSignalTransfer(viewData.value,d.source,d.target,resolvedFrames.value,{
+      copy:d.copy,name:d.name,start:Number(d.start),extend:d.extend,before:d.before}),error:""};
+  }catch(e){return {plan:null,error:e instanceof Error?e.message:String(e)};}
+});
+function findFree(){
+  const d=transfer.value,c=transferContextValue.value;
+  if(!d||!c) return;
+  const bit=firstFreeStart(c,d.extend);
+  if(bit==null) toast(t("No compatible free bit position was found."));
+  else d.start=String(bit);
+}
+function suggestTransferName(){
+  const d=transfer.value,c=transferContextValue.value;
+  if(d&&c) d.name=suggestedName(c);
+}
+function closeTransfer(){if(!transferBusy.value) transfer.value=null;}
+async function commitTransfer(d:TransferDraft){
+  if(!live(d)||transferBusy.value) return;
+  try{
+    const plan=planSignalTransfer(viewData.value,d.source,d.target,resolvedFrames.value,{
+      copy:d.copy,name:d.name,start:Number(d.start),extend:d.extend,before:d.before});
+    if(!plan.ops.length){closeTransfer();return;}
+    transferBusy.value=true;
+    if(await actions.apply(plan.ops)){
+      transfer.value=null;
+      query.value="";
+      expanded.value=new Set([...expanded.value,pathKey(d.target)]);
+      actions.select(plan.path);
+    }
+  }catch(e){toast(e instanceof Error?e.message:String(e));}
+  finally{transferBusy.value=false;}
+}
+async function dropSignal(e:DragEvent){
+  const s=drag.value, target=targetOf(e);
+  if(!s) return;
+  e.preventDefault();
+  const copy=e.ctrlKey;
+  endDrag();
+  if(!target||!live(s)||!localBus(target.frame)) return;
+  try{
+    const c=transferContext(viewData.value,s.source,target.frame,resolvedFrames.value,copy);
+    const d:TransferDraft={...s,target:[...target.frame],before:target.before,copy,
+      name:copy?suggestedName(c):c.signal.name,start:String(c.signal.start_bit),extend:false};
+    if(c.reorder){await commitTransfer(d);return;}
+    transfer.value=d;
+  }catch(e){toast(e instanceof Error?e.message:String(e));}
+}
+function transferKeys(e:KeyboardEvent){
+  if(transfer.value&&e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();closeTransfer();}
+}
+onMounted(()=>window.addEventListener("keydown",transferKeys,true));
+onBeforeUnmount(()=>{window.removeEventListener("keydown",transferKeys,true);endDrag();});
+watch(()=>[store.state?.session_id,store.state?.version,store.tab],()=>{
+  endDrag();
+  if(!transferBusy.value) closeTransfer();
+});
+
+
 /** Nodes visible with the filter: the matching ones and their ancestors. */
 const visible = computed<Set<string> | null>(() => {
   if (!q.value) return null;
@@ -155,10 +309,38 @@ watch(
       <input v-model="query" type="search" :placeholder="t('Search: name, 0x196, description…')" />
       <span v-if="count !== null" class="muted">{{ count ? t("{n} found", { n: count }) : t("no matches") }}</span>
     </div>
-    <ul class="tree">
+    <ul class="tree" @dragstart="startDrag" @dragover="overDrag" @dragleave="leaveDrag" @drop="dropSignal" @dragend="endDrag">
       <TreeItem v-for="n in roots" :key="n.key" :node="n" :depth="0" :expanded="expanded" :visible="visible"
-                :query="q" @toggle="toggle" @context="openMenu" />
+                :query="q" :dragging-key="drag?.key" :drop-key="dropTarget?.key" :drop-side="dropTarget?.side" @toggle="toggle" @context="openMenu" />
     </ul>
+    <Teleport to="body">
+      <div v-if="transfer" class="modal-backdrop" @click.self="closeTransfer">
+        <section class="modal" role="dialog" aria-modal="true" :aria-label="t('Transfer signal')">
+          <header><h3>{{ t(transfer.copy?"Copy signal":"Move signal") }}</h3><button class="icon" @click="closeTransfer" :aria-label="t('Cancel')">×</button></header>
+          <div class="modal-body">
+            <p><b>{{ getAt(viewData,transfer.source)?.name }}</b> · <code>{{ getAt(viewData,transfer.source.slice(0,-2))?.name }} → {{ getAt(viewData,transfer.target)?.name }}</code></p>
+            <p class="muted">{{ t("Keep the original signal attributes; change only the name or start bit if required.") }}</p>
+            <label class="field"><span class="field-label">{{ t("Signal identifier") }}</span>
+              <div class="signal-transfer-input"><input v-model="transfer.name" :disabled="transferBusy" /><button @click="suggestTransferName" :disabled="transferBusy">{{ t("Suggest name") }}</button></div>
+            </label>
+            <label class="field"><span class="field-label">{{ t("Start bit (LSB)") }}</span>
+              <div class="signal-transfer-input"><input v-model="transfer.start" type="text" inputmode="numeric" :disabled="transferBusy" /><button @click="findFree" :disabled="transferBusy">{{ t("Find free position") }}</button></div>
+            </label>
+            <p v-if="transferContextValue" class="muted">{{ t("Original start: {start}; width: {bits} bits; target length: {length} bytes.",{start:transferContextValue.signal.start_bit,bits:transferContextValue.signal.bit_length,length:transferContextValue.to.length}) }}
+              · {{ transferContextValue.signal.byte_order==="big_endian"?"Motorola":"Intel" }}</p>
+            <label class="assignment-option"><input type="checkbox" v-model="transfer.extend" :disabled="transferBusy" />{{ t("Allow target frame length extension") }}</label>
+            <p v-if="transferPreview.error" class="banner error">{{ transferPreview.error }}</p>
+            <p v-else-if="transferPreview.plan && transferContextValue && transferPreview.plan.length!==transferContextValue.to.length" class="banner warning">
+              {{ t("Target frame length will change from {old} to {next} bytes.",{old:transferContextValue.to.length,next:transferPreview.plan.length}) }}
+            </p>
+            <p v-else-if="transferPreview.plan" class="muted">{{ t("No bit-layout conflict. The operation can be undone in one step.") }}</p>
+          </div>
+          <footer class="modal-foot"><span class="spacer"></span><button @click="closeTransfer" :disabled="transferBusy">{{ t("Cancel") }}</button>
+            <button class="primary" :disabled="!transferPreview.plan || transferBusy" @click="commitTransfer(transfer)">{{ t(transfer.copy?"Copy signal":"Move signal") }}</button>
+          </footer>
+        </section>
+      </div>
+    </Teleport>
     <Teleport to="body">
       <div v-if="menu" ref="menuEl" class="dropdown tree-context-menu" role="menu"
            :style="{left:menu.x+'px',top:menu.y+'px'}" @contextmenu.prevent>

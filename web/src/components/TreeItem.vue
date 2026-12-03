@@ -16,6 +16,9 @@ const props = defineProps<{
   expanded: Set<string>;
   visible: Set<string> | null; // null: no filter
   query: string;
+  dropKey?: string;
+  dropSide?: "before" | "after" | "inside";
+  draggingKey?: string;
 }>();
 const emit = defineEmits<{ toggle: [key: string]; context: [event: MouseEvent, node: TreeNode] }>();
 
@@ -99,9 +102,9 @@ function click(e: MouseEvent) {
 <template>
   <li>
     <!-- A link to another device's frame has its own data-key: scrolling to the selected frame goes to the original -->
-    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file, two, folder: !!node.folder }"
+    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file, two, folder: !!node.folder, "signal-dragging": draggingKey===node.key, "signal-drop-inside": dropKey===node.key && dropSide==="inside", "signal-drop-before": dropKey===node.key && dropSide==="before", "signal-drop-after": dropKey===node.key && dropSide==="after" }"
          :style="{ paddingLeft: depth * 14 + 6 + 'px' }"
-         :data-key="node.key" @click="click" @contextmenu.prevent.stop="emit('context', $event, node)" :title="linkTitle">
+         :data-key="node.key" :draggable="node.kind === 'signal' && !node.folder && !link && !renaming && !store.state?.readonly && !store.busy && store.tab === 'editor'" @click="click" @contextmenu.prevent.stop="emit('context', $event, node)" :title="linkTitle">
       <span class="twisty" :class="{ hidden: !node.children.length && !node.folder }" role="button" :aria-expanded="open"
             :aria-label="open ? t('Collapse') : t('Expand')" @click.stop="emit('toggle', node.key)">
         <svg class="chev" :class="{ open }" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
@@ -130,7 +133,7 @@ function click(e: MouseEvent) {
     </div>
     <ul v-if="open && kids.length">
       <TreeItem v-for="child in kids" :key="child.key" :node="child" :depth="depth+1"
-                :expanded="expanded" :visible="visible" :query="query" @toggle="emit('toggle',$event)" @context="(e,n) => emit('context',e,n)" />
+                :expanded="expanded" :visible="visible" :query="query" :drop-key="dropKey" :drop-side="dropSide" :dragging-key="draggingKey" @toggle="emit('toggle',$event)" @context="(e,n) => emit('context',e,n)" />
     </ul>
   </li>
 </template>

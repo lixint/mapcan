@@ -2,7 +2,7 @@
 import { getAt, nodeKind, samePath, pathKey, type Data } from "./model";
 import { coexist, occupiedBits } from "./bits";
 import { assertFrameStructureCompatible } from "./frameAssignment";
-import type { Op, Path, ResolvedFrame, ResolvedSignal } from "./types";
+import type { Op, Path, ResolvedFrame } from "./types";
 import { N_, t } from "./i18n";
 
 export interface TransferOptions {
