@@ -278,7 +278,8 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                         if length > 8:
                             bus["fd"] = True
                         current = {"name": name, "title": _string(row[0]), "id": can_id,
-                                   "extended": can_id > 0x7FF, "length": length, "signals": []}
+                                   "extended": can_id > 0x7FF or _string(row[1]).casefold() == "extended",
+                                   "length": length, "signals": []}
                         if row[5] not in (None, ""):
                             current["cycle_ms"] = _int(row[5])
                         send = _string(row[4]).casefold().replace(" ", "")
@@ -358,8 +359,10 @@ def _write_row(ws, row, values, fill=None):
         cell = ws.cell(row, col, value)
         if isinstance(value, str):
             cell.data_type = "s"  # Excel text, never a formula
-        cell.font = Font(name="Microsoft YaHei", size=10, bold=fill is not None)
-        cell.alignment = Alignment(vertical="center", wrap_text=True)
+        cell.font = Font(name="宋体" if col in (9, 27, 28) else "Arial",
+                         size=11 if row == 1 or fill is None else 10,
+                         bold=fill is not None, italic=fill is not None)
+        cell.alignment = Alignment(horizontal="center" if row == 1 else "left", vertical="center", wrap_text=True)
         cell.border = Border(left=edge, right=edge, top=edge, bottom=edge)
         if fill:
             cell.fill = PatternFill("solid", fgColor=fill)
@@ -386,15 +389,13 @@ def export_matrix(cmap: MapCan, path: str | Path, lang: str | None = None,
         if name in wb.sheetnames:
             raise ValueError("Duplicate Excel sheet name")
         ws = wb.create_sheet(name)
-        _write_row(ws, 1, HEADERS, "D9E1F2")
+        _write_row(ws, 1, HEADERS, "00B0F0")
         ws.row_dimensions[1].height = 101.4
         ws.freeze_panes = "H2"
         for i, width in enumerate(WIDTHS, 1):
             ws.column_dimensions[get_column_letter(i)].width = width
         row = 2
         for f in bus.all_frames():
-            if f.can_id is not None and f.extended and f.can_id <= 0x7FF:
-                raise ValueError(f"{f.name}: extended identifier <= 0x7FF cannot be distinguished from standard ID in this template")
             if f.can_id is None or f.length is None:
                 raise ValueError(f"{f.name}: unresolved CAN ID or length")
             note, meta = _split_comment(tr(f.comment))
@@ -403,11 +404,11 @@ def export_matrix(cmap: MapCan, path: str | Path, lang: str | None = None,
                     "Cycle" if f.cycle_ms else "Event" if f.trigger == "event" else
                     "OnRequest" if f.trigger == "on_request" else None)
             values = [None] * 31
-            values[:8] = [tr(f.title) or f.name, meta.get("message_type", "Normal"), _hex(f.can_id),
+            values[:8] = [tr(f.title) or f.name, ("Extended" if f.extended and f.can_id <= 0x7FF else meta.get("message_type", "Normal")), _hex(f.can_id),
                           route, send or meta.get("message_send_type"), f.cycle_ms, f.length,
                           tr(f.description) or None]
             values[27:31] = [note or None, meta.get("fast_cycle"), meta.get("repetitions"), meta.get("delay")]
-            _write_row(ws, row, values, "D9EAD3")
+            _write_row(ws, row, values, "00B0F0")
             ws.row_dimensions[row].height = 26.4
             row += 1
             for s in f.signals:
