@@ -1,0 +1,56 @@
+"""Synthetic matrix tests; no private protocol data is stored in the repository."""
+from openpyxl import Workbook, load_workbook
+
+from mapcan.matrix import HEADERS, export_matrix, import_matrix
+from mapcan.validate import validate_text
+
+
+def test_matrix_roundtrip(tmp_path):
+    src = tmp_path / "matrix.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "CAN0"
+    ws.append(HEADERS)
+    ws.append(["TestFrame", "Normal", "0x123", "NodeA to NodeB", "Cycle", 20, 8])
+    r = [None] * 31
+    r[7:28] = ["Speed", "测试转速", "Intel", 0, None, None, 16, "Unsigned", 0.5, -10,
+               -10, 100, "0x0", "0xDC", "0x14", None, None, None, "rpm", None, "测试备注"]
+    ws.append(r)
+    r = [None] * 31
+    r[7:28] = ["Status", "状态", "Motorola", 23, None, None, 8, "Unsigned", 1, 0,
+               0, 255, "0x0", "0xFF", "0x0", None, None, None, None, "0：Off\n1：On", None]
+    ws.append(r)
+    wb.save(src)
+    source, _ = import_matrix(src)
+    res, report = validate_text(source)
+    assert res.map is not None and not report.errors
+    bus = res.map.buses[0]
+    frame = bus.all_frames()[0]
+    assert frame.can_id == 0x123 and frame.receiver_names == ["NodeB"]
+    assert frame.signals[0].initial == 0
+    assert frame.signals[1].byte_order == "big_endian"
+    out = export_matrix(res.map, tmp_path / "out.xlsx")
+    wb2 = load_workbook(out, data_only=True)
+    try:
+        sh = wb2["CAN0"]
+        assert tuple(c.value for c in sh[1]) == HEADERS
+        assert sh["C2"].value == "0x123"
+        assert sh["K4"].value == 23
+        assert sh["J4"].value == "Motorola"
+    finally:
+        wb2.close()
+    text2, _ = import_matrix(out)
+    res2, report2 = validate_text(text2)
+    assert res2.map is not None and not report2.errors
+    assert res2.map.buses[0].all_frames()[0].signals[1].start_bit == frame.signals[1].start_bit
+
+
+def test_matrix_rejects_wrong_header(tmp_path):
+    import pytest
+
+    path = tmp_path / "invalid.xlsx"
+    wb = Workbook()
+    wb.active.append(["Not a communication matrix"])
+    wb.save(path)
+    with pytest.raises(ValueError, match="No communication matrix"):
+        import_matrix(path)

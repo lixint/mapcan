@@ -510,5 +510,11 @@
   "Browse examples": "Посмотреть примеры",
   "New map…": "Новая карта…",
   "Open…": "Открыть…",
-  "Import DBC…": "Импорт DBC…"
+  "Import DBC…": "Импорт DBC…",
+  "Excel (Communication Matrix)": "Excel (матрица обмена)",
+  "Import Excel Matrix…": "Импорт матрицы Excel…",
+  "Excel matrix imported": "Матрица Excel импортирована",
+  "This folder contains no Excel files or subfolders.": "В этой папке нет файлов Excel или подпапок.",
+  "matrix.xlsx or a full path": "matrix.xlsx или полный путь",
+  "The map is written next to the Excel file, with its name.": "Карта сохраняется рядом с файлом Excel, с его именем."
 }

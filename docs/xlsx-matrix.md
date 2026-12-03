@@ -1,0 +1,35 @@
+# Excel 通讯矩阵导入 / 导出（开发版）
+
+这是独立于 mapcan 官方 Excel 导出器的固定模板适配器。官方 `export xlsx` 和原有 Excel 菜单保持不变。
+
+- 每张符合表头的工作表对应一条 CAN 总线；A:AE 共 31 列，中英文双语表头保留原模板的拼写（包括 Date Type、Reption）。
+- 报文行包含 A:G；后续信号行填写 H:AB，AC:AE 为报文快速周期、次数、延时。空白行跳过。
+- D 列沿用实际示例的 `TX to RX`，允许以逗号、分号分隔多个接收节点。数值 PGN 无法单独确定路由，暂保存在备注元数据中，按显式 CAN ID 导入；不会从扩展帧 ID 擅自推断 J1939。
+- 信号原始名称可含空格和连字符，使用合法且唯一的内部标识符，原始名称保留在 title。
+- Intel 起始位按 LSB；Motorola 默认按 DBC MSB（GUI），CLI 可指定 `--motorola lsb`。模板样例全部为 Intel，不能从文件确认 Motorola 约定。
+- 初始值为原始值，转换为 mapcan 的物理初始值。原始值表采用明确的枚举格式；纯说明文字不硬转成枚举。字段超出位宽时警告并保留原值于备注，不生成不可表示的物理范围。
+- 快速周期、快速发送次数、延时、信号发送类型、非使能值、SPN 等没有一一对应的原生字段时，保存在备注中的 JSON 元数据，不承诺原生 DBC 表达这些属性。未支持的格式（例如 CANopen、J1939 原生对象、复用、位域、浮点、字节数组）导出时明确拒绝，避免无声丢失。
+- 目前重建模板的 31 列、双语表头、列宽、分块行布局和基本格式；未复制原始工作簿、原始数据或全部样式。原始附件不进入公开仓库。
+
+## CLI
+```powershell
+uv run mapcan import xlsx-matrix input.xlsx --lang zh -o protocol.yaml
+uv run mapcan export xlsx-matrix protocol.yaml -o protocol-matrix.xlsx
+uv run mapcan export xlsx protocol.yaml
+```
+
+## GUI
+
+文件 → 导入 Excel 通讯矩阵，导出 → Excel（通讯矩阵）。使用现有软件文件浏览界面，系统原生文件选择器暂未适配 Excel。旧的 DBC 导入和官方 Excel 导出不变。
+
+## 测试
+
+```powershell
+uv sync --locked --extra desktop
+uv run pytest tests/test_matrix.py
+npm ci
+npm run build -w mapcan-web
+uv run mapcan app
+```
+
+待验证：真实附件往返、所有字段的工程语义、Windows GUI、完整回归测试和打包。此分支尚未编译或执行 pytest，暂不作为生产版本。

@@ -1,0 +1,8 @@
+{
+  "Excel (Communication Matrix)": "Excel（通讯矩阵）",
+  "Import Excel Matrix…": "导入 Excel 通讯矩阵…",
+  "Excel matrix imported": "通讯矩阵已导入",
+  "This folder contains no Excel files or subfolders.": "此文件夹没有 Excel 文件或子文件夹。",
+  "matrix.xlsx or a full path": "matrix.xlsx 或完整路径",
+  "The map is written next to the Excel file, with its name.": "将在 Excel 文件所在目录生成同名 YAML 协议。"
+}
