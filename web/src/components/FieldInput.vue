@@ -62,7 +62,7 @@ function commit() {
     const old = props.value ?? null;
     if (JSON.stringify(next) !== JSON.stringify(old)) emit("commit", next, props.path);
     // Normalize the input right away ("1,5" → "1.5"): if the value did not change, no update comes from the server
-    draft.value = formatValue(props.def.type, next);
+    draft.value = formatValue(props.def.type, ["id", "pgn", "priority", "destination", "address"].includes(props.def.key) ? props.value : next);
     error.value = "";
   } catch (e) {
     error.value = e instanceof ParseError ? e.message : String(e);

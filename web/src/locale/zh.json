@@ -553,5 +553,6 @@
   "The CAN ID source address differs from the sending node. Change the node address or select another sender first.": "CAN ID 源地址与发送节点不一致，请先修改节点地址或选择其他发送节点。",
   "Source address (SA)": "源地址（SA）",
   "Calculate minimum and maximum": "自动计算最小值和最大值",
-  "Full representable physical range; reserved and invalid codes are not excluded.": "按完整可表示物理范围计算，不排除保留值和无效值。"
+  "Full representable physical range; reserved and invalid codes are not excluded.": "按完整可表示物理范围计算，不排除保留值和无效值。",
+  "This J1939 source address is already used by another node.": "此 J1939 源地址已被其他节点使用。"
 }

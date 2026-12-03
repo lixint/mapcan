@@ -111,7 +111,7 @@ const formCtx = computed<FormContext>(() => {
   const frame = kind.value === "frame" ? rframe.value : undefined;
   const form = FORMS[kind.value as FormKind] ?? [];
   return {
-    values: Object.fromEntries(form.flatMap((sec) => sec.fields).map((f) => [f.key, kind.value === "frame" && ["pgn", "priority", "destination"].includes(f.key) ? shownValue(f) : fieldValue(f)])),
+    values: Object.fromEntries(form.flatMap((sec) => sec.fields).map((f) => [f.key, kind.value === "frame" && ["pgn", "priority", "destination", "extended"].includes(f.key) ? shownValue(f) : fieldValue(f)])),
     protocol: bus ? (bus.protocol === "j1939" && kind.value === "signal" && rframe.value?.extended === false ? "can" : bus.protocol ?? "canopen") : "",
     fd: !!bus?.fd,
     busBrs: typeof bus?.brs === "boolean" ? bus.brs : null,
@@ -179,7 +179,7 @@ function shownValue(def: FieldDef) {
 
 function sendingAddress(fp: Path, rf?: ResolvedFrame): number | undefined {
   const bus = getAt(data.value, fp.slice(0, 2));
-  const sender = rf?.sender ?? (fp[2] === "devices" ? getAt(data.value, fp.slice(0, 4))?.name : null);
+  const sender = rf ? rf.sender : (fp[2] === "devices" ? getAt(data.value, fp.slice(0, 4))?.name : null);
   return bus?.devices?.find((d: any) => d.name === sender)?.address;
 }
 const standaloneSA = computed(() => kind.value === "frame" && formCtx.value.protocol === "j1939" &&
@@ -263,6 +263,9 @@ function commit(def: FieldDef, value: unknown, at?: Path) {
   }
   if (bus?.protocol === "j1939" && nodeKind(target) === "device" && def.key === "address" && typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 253) {
     const device = getAt(data.value, target);
+    if ((bus.devices ?? []).some((d: any) => d.name !== device.name && d.address === value)) {
+      toast(t("This J1939 source address is already used by another node.")); return;
+    }
     const ops: Op[] = [{ op: "set", path: [...target, "address"], value }];
     for (const rf of resolvedFrames.value.values()) {
       if (rf.path[1] !== target[1] || rf.sender !== device.name || !rf.extended || rf.can_id == null) continue;
@@ -272,6 +275,9 @@ function commit(def: FieldDef, value: unknown, at?: Path) {
       ops.push(...linkedFrameOps(rf.path, f, rf, "id", encodeJ1939(d.pgn, d.priority, value, d.da ?? 255), value));
     }
     void actions.apply(ops); return;
+  }
+  if (nodeKind(target) === "frame" && def.key === "extended" && !value && (resolvedFrames.value.get(pathKey(target))?.can_id ?? getAt(data.value, target)?.id ?? 0) > 0x7ff) {
+    toast(t("Enter an 11-bit CAN ID (0x000–0x7FF) before clearing the 29-bit flag.")); return;
   }
   if (def.key === "protocol") {
     void changeBusProtocol(at ? at.slice(0, -1) : path.value, value);

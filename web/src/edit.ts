@@ -132,7 +132,7 @@ export const addFrame = exclusive(function addFrame(ownerPath: Path): Promise<bo
     value.pgn = pgn;
     value.priority = 6;
     if (!isDevice || owner.address == null) {
-      value.id = (6 << 26) | (pgn << 8) | 0xff;
+      value.id = (6 << 26) | (pgn << 8);
       value.extended = true;
     }
     value.length = 8;

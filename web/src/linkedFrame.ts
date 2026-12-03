@@ -22,7 +22,8 @@ export function linkedFrameOps(path: Path, frame: Data, resolved: ResolvedFrame 
   const ops: Op[] = [];
   const set = (k: string, v: unknown) => ops.push({ op: "set", path: [...path, k], value: v });
   const remove = (k: string) => { if (frame[k] != null) ops.push({ op: "remove", path: [...path, k] }); };
-  const currentId = resolved?.can_id ?? frame.id;
+  const currentId = resolved?.can_id ?? frame.id ?? (nodeAddress != null && typeof frame.pgn === "number" ?
+    encodeJ1939(frame.pgn, frame.priority ?? 6, nodeAddress, frame.destination ?? 255) : null);
   const currentExtended = resolved?.extended ?? (frame.id == null || !!frame.extended);
   const standard = (id: number) => {
     set("id", id); set("extended", false);
