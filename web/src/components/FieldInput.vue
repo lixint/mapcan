@@ -97,7 +97,7 @@ function onBool(e: Event) {
 // Own list instead of <datalist>: that one cannot be styled (too tall) and shows only matches when the field is filled.
 const suggestions = computed<Array<[string, string]>>(() => {
   if (props.def.type !== "unit") return [];
-  const en = docLang.value === "en";
+  const en = docLang.value !== "ru";
   return (store.state?.units ?? []).map(([ru, e]) => (en ? [e, ru] : [ru, e]) as [string, string]);
 });
 const listOpen = ref(false);

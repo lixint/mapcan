@@ -239,3 +239,12 @@ def test_chinese_documents(tmp_path):
             assert response.status_code == 200
             assert "整机通讯协议" in response.text
             assert "节点寻址" in response.text
+
+
+def test_chinese_schema_help_catalog():
+    schema = json.loads((ROOT / "schema" / "mapcan.schema.json").read_text(encoding="utf-8"))
+    descriptions = {prop["description"] for definition in schema["$defs"].values()
+                    for prop in definition.get("properties", {}).values() if "description" in prop}
+    zh = json.loads((FORMS / "locale" / "schema.zh.json").read_text(encoding="utf-8"))
+    assert set(zh) == descriptions
+    assert all(zh.values())

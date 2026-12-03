@@ -2,7 +2,7 @@
 
 import { computed, reactive } from "vue";
 import { api, ApiError, connectEvents } from "./api";
-import { t } from "./i18n";
+import { t, uiLanguage } from "./i18n";
 import { buildTree, diagIndex, framePathOf, getAt, HISTORY_PATH, includedFile, isCanopen, localPath, nodeKind, ownerPath,
   pathKey, samePath, viewOf } from "./model";
 import type { Diagnostic, Meta, Op, Path, GitStatus, PdfTemplate, ResolvedFrame, SessionResult, State, UpdateInfo } from "./types";
@@ -542,7 +542,7 @@ export const actions = {
 
 // ------------------------------------------------------------------ derived
 
-export const lang = computed(() => store.state?.resolved?.language ?? store.state?.data?.document?.language ?? "ru");
+export const lang = computed(() => store.state?.resolved?.language ?? store.state?.data?.document?.language ?? uiLanguage);
 
 /** Document language on export: a GOST template is always Russian, otherwise the chosen one or the map's language. */
 export function exportLang(fmt: string): string {

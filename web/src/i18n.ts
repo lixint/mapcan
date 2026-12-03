@@ -1,5 +1,6 @@
 import { N_, setTranslationCatalog } from "@mapcan/forms";
 import formsZh from "../../packages/forms/src/locale/zh.json";
+import schemaHelpZh from "../../packages/forms/src/locale/schema.zh.json";
 import formsRu from "../../packages/forms/src/locale/ru.json";
 import webZh from "./locale/zh.json";
 import webRu from "./locale/ru.json";
@@ -17,11 +18,11 @@ export function interfaceLanguage(): InterfaceLanguage {
 }
 
 export const uiLanguage = interfaceLanguage();
-setTranslationCatalog(uiLanguage === "zh" ? { ...formsZh, ...webZh } : uiLanguage === "ru" ? { ...formsRu, ...webRu } : {});
+setTranslationCatalog(uiLanguage === "zh" ? { ...schemaHelpZh, ...formsZh, ...webZh } : uiLanguage === "ru" ? { ...formsRu, ...webRu } : {});
 if (typeof document !== "undefined") document.documentElement.lang = uiLanguage === "zh" ? "zh-CN" : uiLanguage;
 
 /** Document languages are independent of the interface language. */
-export const DOC_LANGUAGES: Array<[string, string]> = [["zh", "简体中文"], ["ru", N_("Russian")], ["en", N_("English")]];
+export const DOC_LANGUAGES: Array<[string, string]> = [["zh", N_("Chinese")], ["ru", N_("Russian")], ["en", N_("English")]];
 
 export function docLanguages(mapLang?: string | null): Array<[string, string]> {
   return mapLang && !DOC_LANGUAGES.some(([c]) => c === mapLang) ? [...DOC_LANGUAGES, [mapLang, mapLang]] : DOC_LANGUAGES;

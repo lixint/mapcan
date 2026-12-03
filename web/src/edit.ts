@@ -49,8 +49,8 @@ function fixIndex(o: Op, index: number): Op {
  * Full name of a new node in the document language: "Шина 2", "Device 3", the first free one among siblings.
  * The title is required; the user changes it in the form or with a double click in the tree.
  */
-function defaultTitle(ru: string, en: string, siblings: Data[]): string {
-  const base = lang.value === "en" ? en : ru;
+function defaultTitle(ru: string, en: string, zh: string, siblings: Data[]): string {
+  const base = lang.value === "zh" ? zh : lang.value === "ru" ? ru : en;
   const taken = new Set(siblings.map((x) => txt(x?.title, lang.value)));
   let n = siblings.length + 1;
   while (taken.has(`${base} ${n}`)) n++;
@@ -66,7 +66,7 @@ function askTitle(ok: boolean): boolean {
 export const addBus = exclusive(function addBus(): Promise<boolean> {
   const buses: Data[] = data()?.buses ?? [];
   const name = uniqueName("bus", buses.map((b) => b.name));
-  return insertAndSelect(["buses"], { name, title: defaultTitle("Шина", "Bus", buses), protocol: "can", devices: [] })
+  return insertAndSelect(["buses"], { name, title: defaultTitle("Шина", "Bus", "总线", buses), protocol: "can", devices: [] })
     .then(askTitle);
 });
 
@@ -75,7 +75,7 @@ function newDevice(busPath: Path): Record<string, unknown> {
   const bus = getAt(data(), busPath);
   const devices: Data[] = bus.devices ?? [];
   const value: Record<string, unknown> = {
-    name: uniqueName("device", devices.map((d) => d.name)), title: defaultTitle("Устройство", "Device", devices),
+    name: uniqueName("device", devices.map((d) => d.name)), title: defaultTitle("Устройство", "Device", "节点", devices),
   };
   if (bus.protocol === "j1939") {
     const used = new Set(devices.map((d) => d.address));
@@ -321,7 +321,7 @@ export async function setTitle(path: Path, raw: string): Promise<string | null> 
   // A bus and a device must have a title
   if (!v && ["bus", "device"].includes(nodeKind(path))) return t("The name cannot be empty");
   const title = getAt(data(), path)?.title;
-  const lng: string = store.state?.resolved?.language ?? data()?.document?.language ?? "ru";
+  const lng: string = store.state?.resolved?.language ?? data()?.document?.language ?? lang.value;
   const op: Op = title && typeof title === "object"
     ? { op: "set", path: [...path, "title", lng], value: v || null }
     : { op: "set", path: [...path, "title"], value: v || null };

@@ -251,7 +251,7 @@ export const FORMS: Record<FormKind, Section[]> = {
       { key: "date", label: N_("Date"), type: "date", half: true, when: (c) => !c.hasHistory },
       { key: "author", label: N_("Document author"), type: "text" },
       { key: "language", label: N_("Document language"), type: "select",
-        options: () => [["ru", N_("Russian")], ["en", N_("English")]] },
+        options: () => [["zh", N_("Chinese")], ["ru", N_("Russian")], ["en", N_("English")]] },
     ] },
   ],
   revision: [
