@@ -32,7 +32,7 @@ import { t } from "../i18n";
 import { protocolConversionOps, decodeJ1939, type BusProtocol } from "../protocolConversion";
 import { linkedFrameOps, physicalRange, encodeJ1939 } from "../linkedFrame";
 import { assignableFrame, planAssignment } from "../frameAssignment";
-import type { DetachMode } from "../frameDetach";
+import { planBatchFrames, type BatchFrameMode, type DetachMode } from "../frameDetach";
 
 
 const path = computed<Path>(() => store.selected);
@@ -901,6 +901,59 @@ const busFrames = computed(() => {
       sender: f.sender ? peerLabel(f.sender) : "—", own: f.path[2] === "frames" };
   });
 });
+
+// Select by actual YAML path, not CAN ID (standard/extended IDs may be equal).
+// A state/version change outside our own transaction invalidates all checkboxes.
+const checkedFrameKeys=ref<string[]>([]);
+const batchFrameBusy=ref(false);
+const checkedBusFrames=computed(()=>busFrames.value.filter(f=>checkedFrameKeys.value.includes(pathKey(f.path))));
+const allBusFramesChecked=computed(()=>busFrames.value.length>0 && checkedBusFrames.value.length===busFrames.value.length);
+const someBusFramesChecked=computed(()=>checkedBusFrames.value.length>0 && !allBusFramesChecked.value);
+function checkAllBusFrames(e:Event){
+  checkedFrameKeys.value=(e.target as HTMLInputElement).checked?busFrames.value.map(f=>pathKey(f.path)):[];
+}
+watch(()=>[store.state?.session_id,store.state?.version,pathKey(path.value),readonly.value],()=>{
+  if(!batchFrameBusy.value) checkedFrameKeys.value=[];
+});
+const batchDetachPreview=computed(()=>{
+  const frames=checkedBusFrames.value;
+  const associated=frames.filter(f=>frameAssociated(f.path));
+  if(!associated.length) return {plan:null,error:""};
+  try{
+    const plan=planBatchFrames(data.value,path.value,frames.map(f=>f.path),resolvedFrames.value,"detach",store.state?.included ?? []);
+    return {plan,error:""};
+  }catch(e){return {plan:null,error:e instanceof Error?e.message:String(e)};}
+});
+const batchDeleteAllowed=computed(()=>checkedBusFrames.value.length>0 && checkedBusFrames.value.every(f=>!frameAssociated(f.path)));
+async function batchFrames(mode:BatchFrameMode){
+  const state=store.state;
+  if(!state || readonly.value || store.busy || batchFrameBusy.value || kind.value!=="bus") return;
+  const bp=[...path.value], version=state.version, session=state.session_id;
+  const selected=checkedBusFrames.value.map(f=>[...f.path]);
+  const current=()=>store.state?.version===version && store.state?.session_id===session && samePath(path.value,bp) &&
+    !readonly.value && !store.busy && !batchFrameBusy.value;
+  try{
+    const plan=planBatchFrames(data.value,bp,selected,resolvedFrames.value,mode,state.included ?? []);
+    if(!plan.count) return;
+    const answer=await askUser(mode==="detach"?t("Batch detach"):t("Batch delete"),
+      mode==="detach"?t("Detach all node associations of {n} selected frame(s)? Frames and signals will be kept.",{n:plan.count}):
+        t("Permanently delete {n} selected frame(s) and their signals? The operation can be undone in one step.",{n:plan.count}),
+      [{label:t("Cancel"),value:"cancel"},{label:mode==="detach"?t("Batch detach"):t("Batch delete"),value:"ok",kind:mode==="detach"?"primary":"danger"}]);
+    if(answer!=="ok" || !current()) return;
+    // Recheck the selection after the confirmation and submit ONE atomic operation.
+    const confirmed=planBatchFrames(data.value,bp,selected,resolvedFrames.value,mode,store.state?.included ?? []);
+    batchFrameBusy.value=true;
+    try{
+      const ok=await actions.apply(confirmed.ops);
+      if(ok && store.state?.session_id===session && samePath(path.value,bp)){
+        const visibleKeys=new Set(busFrames.value.map(f=>pathKey(f.path)));
+        checkedFrameKeys.value=confirmed.selection.map(pathKey).filter(k=>visibleKeys.has(k));
+        toast(mode==="detach"?t("{n} frame(s) detached.",{n:confirmed.count}):t("{n} frame(s) deleted.",{n:confirmed.count}),"info");
+      }else checkedFrameKeys.value=[];
+    }finally{batchFrameBusy.value=false;}
+  }catch(e){toast(e instanceof Error?e.message:String(e));}
+}
+
 /** The device page: what it transmits (with the receivers) and what it receives (with the senders), one list. */
 const exchangeTx = computed(() => childFrames.value.filter(f=>resolvedFrames.value.get(pathKey(f.path))?.sender===node.value?.name).map((f) => ({ ...f, peers: (resolvedFrames.value.get(pathKey(f.path))?.receivers ?? []).map(peerLabel) })));
 const exchangeRx = computed(() => exchange.value?.receives ?? []);
@@ -1365,11 +1418,20 @@ async function setSelector(e: Event) {
           <button v-if="!readonly" class="small" @click="addFrame(path)">+ {{ t("Frame") }}</button>
         </span>
       </h3>
+      <div v-if="!readonly && busFrames.length" class="batch-frame-toolbar">
+        <span class="muted">{{ t("{n} frame(s) selected", {n:checkedBusFrames.length}) }}</span>
+        <button class="small" :disabled="!batchDetachPreview.plan || store.busy || batchFrameBusy" @click="batchFrames('detach')">{{ t("Batch detach") }}</button>
+        <button class="small danger" :disabled="!batchDeleteAllowed || store.busy || batchFrameBusy" @click="batchFrames('delete')">{{ t("Batch delete") }}</button>
+        <button class="small" :disabled="!checkedBusFrames.length || store.busy || batchFrameBusy" @click="checkedFrameKeys=[]">{{ t("Clear selection") }}</button>
+      </div>
+      <p v-if="!readonly && batchDetachPreview.error" class="banner warning">{{ batchDetachPreview.error }}</p>
+      <p v-else-if="!readonly && checkedBusFrames.length && !batchDeleteAllowed" class="muted">{{ t("Detach all selected frames before batch deletion.") }}</p>
       <table v-if="busFrames.length" class="list">
-        <thead><tr><th>ID</th><th>{{ t("Frame") }}</th><th v-if="canopen">{{ t("Type") }}</th><th>{{ t("Sender") }}</th>
+        <thead><tr><th v-if="!readonly" class="frame-check"><input type="checkbox" :checked="allBusFramesChecked" :indeterminate.prop="someBusFramesChecked" :disabled="store.busy || batchFrameBusy" :title="t('Select all frames')" :aria-label="t('Select all frames')" @change="checkAllBusFrames" /></th><th>ID</th><th>{{ t("Frame") }}</th><th v-if="canopen">{{ t("Type") }}</th><th>{{ t("Sender") }}</th>
           <th>{{ canopen ? t("Objects") : t("Signals") }}</th><th>{{ t("Description") }}</th><th v-if="!readonly"></th></tr></thead>
         <tbody>
-          <tr v-for="f in busFrames" :key="f.id + f.name" class="clickable" @click="actions.select(f.path)">
+          <tr v-for="f in busFrames" :key="pathKey(f.path)" class="clickable" :class="{'frame-checked':checkedFrameKeys.includes(pathKey(f.path))}" @click="actions.select(f.path)">
+            <td v-if="!readonly" class="frame-check" @click.stop><input type="checkbox" v-model="checkedFrameKeys" :value="pathKey(f.path)" :disabled="store.busy || batchFrameBusy" :aria-label="f.name" /></td>
             <td class="mono">{{ f.id }}</td><td><SepText :text="f.label" /><span v-if="f.label !== f.name" class="ident">{{ f.name }}</span></td>
             <td v-if="canopen">{{ f.type }}</td><td>{{ f.sender }}</td>
             <td>{{ f.n }}</td><td>{{ f.desc }}</td>

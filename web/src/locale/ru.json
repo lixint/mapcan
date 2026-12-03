@@ -628,5 +628,15 @@
   "Original start: {start}; width: {bits} bits; target length: {length} bytes.": "Исходный бит: {start}; ширина: {bits} бит; длина цели: {length} байт.",
   "Allow target frame length extension": "Разрешить увеличение длины целевого кадра",
   "Target frame length will change from {old} to {next} bytes.": "Длина целевого кадра изменится с {old} до {next} байт.",
-  "No bit-layout conflict. The operation can be undone in one step.": "Нет конфликта битов. Операцию можно отменить одним шагом."
+  "No bit-layout conflict. The operation can be undone in one step.": "Нет конфликта битов. Операцию можно отменить одним шагом.",
+  "Select at least one frame.": "Выберите хотя бы один кадр.",
+  "The frame selection is no longer valid.": "Выбранные кадры больше недоступны.",
+  "Detach all selected frames before batch deletion.": "Перед пакетным удалением отсоедините все выбранные кадры.",
+  "Batch detach": "Отсоединить выбранные кадры",
+  "Batch delete": "Удалить выбранные кадры",
+  "Select all frames": "Выбрать все кадры",
+  "Detach all node associations of {n} selected frame(s)? Frames and signals will be kept.": "Отсоединить все связи {n} выбранных кадров? Кадры и сигналы сохранятся.",
+  "Permanently delete {n} selected frame(s) and their signals? The operation can be undone in one step.": "Удалить {n} выбранных кадров и их сигналы? Операцию можно отменить одним шагом.",
+  "{n} frame(s) detached.": "Отсоединено кадров: {n}.",
+  "{n} frame(s) deleted.": "Удалено кадров: {n}."
 }

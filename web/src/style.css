@@ -1109,3 +1109,11 @@ h2 .renamable.secondary { color: var(--muted); }
 .signal-transfer-input { display: flex; align-items: center; gap: 8px; }
 .signal-transfer-input input { flex: 1; min-width: 0; }
 .signal-transfer-input button { flex: none; }
+
+/* Batch selection in the bus frame management table. */
+.batch-frame-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin: 8px 0; }
+.batch-frame-toolbar .muted { margin-right:auto; }
+.batch-frame-toolbar .danger:not(:disabled) { color:var(--error); }
+table.list .frame-check { width:1%; text-align:center; white-space:nowrap; }
+table.list .frame-check input { width:16px; height:16px; margin:0; vertical-align:middle; cursor:pointer; }
+table.list tr.frame-checked { background:var(--accent-soft); }

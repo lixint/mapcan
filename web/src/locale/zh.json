@@ -628,5 +628,15 @@
   "Original start: {start}; width: {bits} bits; target length: {length} bytes.": "原起始位：{start}；位长度：{bits} bit；目标报文长度：{length} 字节。",
   "Allow target frame length extension": "允许扩展目标报文长度",
   "Target frame length will change from {old} to {next} bytes.": "目标报文长度将从 {old} 字节变为 {next} 字节。",
-  "No bit-layout conflict. The operation can be undone in one step.": "位布局无冲突，本次操作可一次撤销。"
+  "No bit-layout conflict. The operation can be undone in one step.": "位布局无冲突，本次操作可一次撤销。",
+  "Select at least one frame.": "请至少选择一个报文。",
+  "The frame selection is no longer valid.": "所选报文已失效，请重新选择。",
+  "Detach all selected frames before batch deletion.": "请先解除所选报文的全部节点关联，再批量删除。",
+  "Batch detach": "批量解除关联",
+  "Batch delete": "批量删除",
+  "Select all frames": "全选报文",
+  "Detach all node associations of {n} selected frame(s)? Frames and signals will be kept.": "解除所选 {n} 个报文的全部节点关联？报文及信号将保留。",
+  "Permanently delete {n} selected frame(s) and their signals? The operation can be undone in one step.": "删除所选 {n} 个报文及其信号？本次操作可一次撤销。",
+  "{n} frame(s) detached.": "已解除 {n} 个报文的节点关联。",
+  "{n} frame(s) deleted.": "已删除 {n} 个报文。"
 }
