@@ -110,7 +110,8 @@ export function txt(v: unknown, lang = "ru"): string {
 // ------------------------------------------------------------------ tree
 
 export interface TreeNode {
-  frameGroup?: "tx" | "rx";
+  /** Virtual folder: never an editable YAML node. */
+  folder?: "frames" | "devices" | "tx" | "rx";
   key: string;
   path: Path;
   kind: NodeKind;
@@ -122,8 +123,6 @@ export interface TreeNode {
   meta?: string;
   /** A bus: its bit rate, the identifier on the second line (a device and a frame show sub there). */
   ident?: string;
-  /** The first frame of a direction group: how many frames the group has. */
-  groupCount?: number;
   children: TreeNode[];
   search: string;
   dir?: string | null;   // for frames: tx / rx / null (broadcast)
@@ -181,7 +180,7 @@ export function viewOf(s: { data: Data; included_buses?: Data[] | null } | null 
 
 function markIncluded(nodes: TreeNode[], included: Included[]): void {
   for (const n of nodes) {
-    const file = !isLink(n) ? includedFile(included, n.path) : null;
+    const file = !isLink(n) && !n.folder ? includedFile(included, n.path) : null;
     if (file) {
       n.file = file;
       n.fileRoot = included.some((r) => samePath(r.path, n.path));
@@ -256,93 +255,94 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
       ident: typeof bus.bitrate === "number" && bus.bitrate > 0 ? `${bus.bitrate / 1000} kbit/s` : "",
       children: [], search: `${bus.name} ${txt(bus.title, lang)}`.toLowerCase(),
     };
+    const folder = (parent: Path, kind: NonNullable<TreeNode["folder"]>, label: string, children: TreeNode[]): TreeNode => ({
+      key: pathKey(parent) + "/@" + kind, path: parent, kind: "unknown", folder: kind,
+      label, sub: String(children.length), children, search: label.toLowerCase(),
+    });
+    const searchText = (...parts: unknown[]) => parts.filter(p => p != null).join(" ").toLowerCase();
+    const canonical: TreeNode[] = [];
+    const devices = list(bus.devices);
     const labelOf = (name: string | null | undefined) => {
-      const d = list(bus.devices).find((x: Data) => x?.name === name);
+      const d = devices.find(x => x.name === name);
       return d ? deviceLabel(d, lang) : name ?? "";
     };
-    const frameNode = (f: Data, fp: Path): TreeNode => {
+    const addFrame = (f: Data, fp: Path) => {
       const rf = frames.get(pathKey(fp));
-      // A frame described at its receiver (sender: another device): the label names the sender, as a link does
-      const fromOther = !!rf?.device && !!rf.sender && rf.sender !== rf.device;
-      const fnode: TreeNode = {
-        key: pathKey(fp), path: fp, kind: "frame",
-        label: fromOther ? `${labelOf(rf!.sender)} · ${displayName(f, lang)}` : displayName(f, lang),
-        sub: frameSub(rf, treePgn(bus, f, rf)), children: [],
-        meta: signalsMeta(f),
-        dir: rf?.device ? rf.direction : null,
-        search: [f.name, txt(f.title, lang), txt(f.description, lang), rf?.can_id != null ? hex(rf.can_id) : "",
-          rf?.can_id != null ? String(rf.can_id) : "", treePgn(bus, f, rf) != null ? hex(treePgn(bus, f, rf), 4) : ""].join(" ").toLowerCase(),
-      };
-      // Signal and flag editors are reached from the frame layout, not from the traffic tree.
-      fnode.search += " " + list(f.signals).map((signal: Data) => [signal.name, txt(signal.title, lang), txt(signal.description, lang)].join(" ")).join(" ").toLowerCase();
-      return fnode;
-    };
-    list(bus.frames).forEach((f: Data, fi: number) => bnode.children.push(frameNode(f, [...bp, "frames", fi])));
-    list(bus.devices).forEach((d: Data, di: number) => {
-      const dp: Path = [...bp, "devices", di];
-      const dnode: TreeNode = {
-        key: pathKey(dp), path: dp, kind: "device", label: displayName(d, lang),
-        sub: d.node_id != null ? hex(d.node_id, 2) : d.address != null ? `SA ${hex(d.address, 2)}` : "", children: [],
-        search: [d.name, d.short ?? "", txt(d.title, lang)].join(" ").toLowerCase(),
-      };
-      list(d.frames).forEach((f: Data, fi: number) => dnode.children.push(frameNode(f, [...dp, "frames", fi])));
-      // Frames of others that list the device among their receivers: links after its own frames
-      for (const rf of frames.values()) {
-        if (rf.path[1] !== bi || rf.device === d.name || !rf.receivers.includes(d.name)) continue;
-        // The frame's title may not tell whose it is: the link's label names the sender
-        const sender = list(bus.devices).find((x: Data) => x.name === rf.sender);
-        const senderLabel = sender ? deviceLabel(sender, lang) : "";
-        const frame = obj(getAt(data, rf.path));
-        dnode.children.push({
-          key: `${pathKey(dp)}/received:${pathKey(rf.path)}`, path: rf.path, kind: "frame",
-          label: senderLabel ? `${senderLabel} · ${displayName(frame, lang)}` : displayName(frame, lang),
-          sub: frameSub(rf, treePgn(bus, frame, rf)), meta: signalsMeta(frame), children: [], dir: "rx", from: senderLabel || rf.sender || "", receiver: d.name,
-          search: [rf.name, txt(frame.title, lang), rf.sender ?? "", sender?.short ?? "", txt(sender?.title, lang),
-            rf.can_id != null ? hex(rf.can_id) : "", frameSub(rf, treePgn(bus, frame, rf))].join(" ").toLowerCase(),
+      const pgn = treePgn(bus, f, rf);
+      const signals: TreeNode[] = list(f.signals).map((s, si) => {
+        const sp: Path = [...fp, "signals", si];
+        const rs = rf?.signals.find(x => samePath(x.path, sp) && !x.synthetic);
+        const flags: TreeNode[] = list(s.flags).map((fl, fi) => {
+          const p: Path = [...sp, "flags", fi];
+          return { key: pathKey(p), path: p, kind: "flag", label: nameOf(fl), sub: "", children: [],
+            search: searchText(fl.name, txt(fl.description,lang)) };
         });
-      }
-      // Frames the device sends that are described at their receiver (sender: this device): links too, the label
-      // names the device they are described at
-      for (const rf of frames.values()) {
-        if (rf.path[1] !== bi || !rf.device || rf.device === d.name || rf.sender !== d.name) continue;
-        const ownerLabel = labelOf(rf.device);
-        const frame = obj(getAt(data, rf.path));
-        dnode.children.push({
-          key: `${pathKey(dp)}/sent:${pathKey(rf.path)}`, path: rf.path, kind: "frame",
-          label: `${ownerLabel} · ${displayName(frame, lang)}`, sub: frameSub(rf, treePgn(bus, frame, rf)), meta: signalsMeta(frame), children: [], dir: "tx",
-          to: ownerLabel, sender: d.name,
-          search: [rf.name, txt(frame.title, lang), rf.device, ownerLabel, rf.can_id != null ? hex(rf.can_id) : "", frameSub(rf, treePgn(bus, frame, rf))]
-            .join(" ").toLowerCase(),
-        });
-      }
-      // Keep the object dictionary first; group frame links and definitions by direction, then numeric CAN ID.
-      dnode.children.sort((a, b) => {
-        if (a.kind !== "frame" || b.kind !== "frame") return a.kind === "frame" ? 1 : b.kind === "frame" ? -1 : 0;
-        return Number(a.dir === "rx") - Number(b.dir === "rx")
-          || (frames.get(pathKey(a.path))?.can_id ?? Infinity) - (frames.get(pathKey(b.path))?.can_id ?? Infinity);
+        return { key: pathKey(sp), path: sp, kind: "signal", label: displayName(s,lang),
+          sub: rs ? String(rs.bit_length)+" bit" : "", children: flags,
+          search: searchText(s.name, txt(s.title,lang),txt(s.description,lang)) };
       });
-      let previous: string | undefined;
-      let first: TreeNode | undefined;
-      const frameChildren = dnode.children.filter((c) => c.kind === "frame");
-      for (const child of frameChildren) {
-        const direction = child.dir === "rx" ? "rx" : "tx";
-        if (direction !== previous) {
-          child.frameGroup = direction;
-          first = child;
-          first.groupCount = 0;
+      const sdo: TreeNode[] = list(f.sdo).map((s, si) => {
+        const sp: Path = [...fp, "sdo", si];
+        return { key: pathKey(sp), path: sp, kind: "sdo", label: displayName(s,lang), sub: "", children: [],
+          search: searchText(s.name, txt(s.title,lang), txt(s.description,lang)) };
+      });
+      const sub = frameSub(rf, pgn) || (typeof f.id === "number" ? hex(f.id, f.extended ? 8 : 3) : "");
+      canonical.push({ key: pathKey(fp), path: fp, kind: "frame", label: displayName(f,lang),
+        sub, meta: signalsMeta(f), children: [...signals, ...sdo], dir: null,
+        search: searchText(f.name, txt(f.title,lang),txt(f.description,lang),sub,rf?.can_id,
+          pgn != null ? hex(pgn,4) : "", rf?.sender) });
+    };
+    list(bus.frames).forEach((f,fi)=>addFrame(f,[...bp,"frames",fi]));
+    devices.forEach((d,di)=>list(d.frames).forEach((f,fi)=>addFrame(f,[...bp,"devices",di,"frames",fi])));
+    const frameId = (n: TreeNode) => frames.get(pathKey(n.path))?.can_id ?? getAt(data,n.path)?.id ?? Infinity;
+    canonical.sort((a,b)=>frameId(a)-frameId(b) || a.label.localeCompare(b.label));
+    const deviceNodes = devices.map((d,di): TreeNode => {
+      const dp: Path = [...bp,"devices",di];
+      const tx: TreeNode[] = [], rx: TreeNode[] = [];
+      for (const n of canonical) {
+        const rf = frames.get(pathKey(n.path));
+        const f = getAt(data,n.path);
+        const owner = n.path[2] === "devices" ? devices[Number(n.path[3])]?.name : null;
+        const sender = rf ? rf.sender : f?.sender ?? owner;
+        const receivers: string[] = rf ? rf.receivers : Array.isArray(f?.receivers) ? f.receivers : [];
+        if (sender === d.name) {
+          tx.push({ ...n, key: pathKey(dp)+"/@tx/"+n.key, children: [], dir: "tx",
+            to: receivers.map(labelOf).join(", "), sender: d.name,
+            search: searchText(n.search, d.name, receivers.map(labelOf).join(" ")) });
         }
-        first!.groupCount!++;
-        previous = direction;
+        if (receivers.includes(d.name)) {
+          const from = labelOf(sender);
+          rx.push({ ...n, key: pathKey(dp)+"/@rx/"+n.key, children: [], dir: "rx",
+            label: from ? from+" · "+n.label : n.label, from, receiver: d.name,
+            search: searchText(n.search, sender, from, d.name) });
+        }
       }
-      dnode.meta = frameChildren.length ? t("Frames: {n}", { n: frameChildren.length }) : "";
-      bnode.children.push(dnode);
+      return { key: pathKey(dp), path: dp, kind: "device", label: displayName(d,lang),
+        sub: d.node_id != null ? hex(d.node_id,2) : d.address != null ? "SA "+hex(d.address,2) : "",
+        meta: t("Frames: {n}", {n:tx.length+rx.length}), search: searchText(d.name,d.short,txt(d.title,lang)),
+        children: [folder(dp,"tx","TX",tx),folder(dp,"rx","RX",rx)] };
     });
-    const devices = list(bus.devices).length;
-    bnode.meta = devices ? t("Devices: {n}", { n: devices }) : "";
+    bnode.children = [folder(bp,"frames",t("Frames"),canonical),folder(bp,"devices",t("Devices"),deviceNodes)];
+    bnode.meta = t("Devices: {n}", { n: devices.length });
     out.push(bnode);
   });
   if (included.length) markIncluded(out, included);
   return out;
+}
+
+/** Locate the actual visual ancestry of a canonical definition or a routing reference. */
+export function treeSelectionChain(nodes: TreeNode[], path: Path, via: string | null = null, sender: string | null = null): TreeNode[] {
+  let exact: TreeNode[] = [], fallback: TreeNode[] = [];
+  const walk = (n: TreeNode, ancestors: TreeNode[]) => {
+    const chain = [...ancestors,n];
+    if (!n.folder) {
+      if (samePath(n.path,path) && (n.receiver ?? null) === via && (n.sender ?? null) === sender) exact = chain;
+      if (!isLink(n) && startsWith(path,n.path) && (!fallback.length || n.path.length > fallback.at(-1)!.path.length)) fallback = chain;
+    }
+    n.children.forEach(c=>walk(c,chain));
+  };
+  nodes.forEach(n=>walk(n,[]));
+  return exact.length ? exact : fallback;
 }
 
 // ------------------------------------------------------------------ object dictionary (#151)
