@@ -4,7 +4,7 @@ import { effectiveStructure } from "./structures";
 import { decodeJ1939 } from "./protocolConversion";
 import { encodeJ1939 } from "./linkedFrame";
 import type { Op, Path, ResolvedFrame } from "./types";
-import { t } from "./i18n";
+import { N_, t } from "./i18n";
 
 export interface AssignmentPlan {
   ops: Op[];
@@ -32,20 +32,20 @@ export function planAssignment(data: Data, bp: Path, selected: Path[], target: P
   const bus = getAt(data, bp);
   if (!bus || !selected.length || !samePath(target.slice(0,2),bp) ||
       (target.length !== 2 && (target.length !== 4 || target[2] !== "devices")))
-    fail("Choose frames and a sender on the same bus.");
+    fail(N_("Choose frames and a sender on the same bus."));
   const dev = target.length === 4 ? getAt(data,target) : null;
-  if (target.length === 4 && !dev?.name) fail("The selected sender is unavailable.");
+  if (target.length === 4 && !dev?.name) fail(N_("The selected sender is unavailable."));
   const sender = dev?.name ?? null;
   const chosen = new Set(selected.map(pathKey));
-  if (chosen.size !== selected.length) fail("Choose each frame only once.");
+  if (chosen.size !== selected.length) fail(N_("Choose each frame only once."));
   const records = selected.map(path => {
     const f = getAt(data,path), rf = resolved.get(pathKey(path));
     if (!samePath(path.slice(0,2),bp) || !rf || !assignableFrame(f,rf))
-      fail("Frame {name} cannot be reassigned automatically.", {name:f?.name ?? pathKey(path)});
+      fail(N_("Frame {name} cannot be reassigned automatically."), {name:f?.name ?? pathKey(path)});
     const owner = path.slice(0,-2);
     if (!samePath(owner,target)) for (const name of refs(f.signals ?? []))
       if (signature(data,owner,name) !== signature(data,target,name))
-        fail("Frame {name} uses a different value structure at the destination: {structure}.",{name:f.name,structure:name});
+        fail(N_("Frame {name} uses a different value structure at the destination: {structure}."),{name:f.name,structure:name});
     return {path,f,rf,owner};
   });
   const other = [...resolved.values()].filter(r => samePath(r.path.slice(0,2),bp) && !chosen.has(pathKey(r.path)));
@@ -57,31 +57,32 @@ export function planAssignment(data: Data, bp: Path, selected: Path[], target: P
     if (address == null) {
       const sas = new Set(ext.map(r => decodeJ1939(r.rf.can_id!).sa));
       for (const r of other.filter(r => r.sender === sender && r.extended)) {
-        if (r.can_id == null) fail("Resolve the target node's existing frames before assigning its source address.");
+        if (r.can_id == null) fail(N_("Resolve the target node's existing frames before assigning its source address."));
         sas.add(decodeJ1939(r.can_id!).sa);
       }
-      if (sas.size !== 1 || [...sas][0] > 253) fail("Set the node address first: the frames do not share one valid SA.");
+      if (sas.size !== 1 || [...sas][0] > 253) fail(N_("Set the node address first: the frames do not share one valid SA."));
       address = [...sas][0]; inferredAddress = address;
     }
-    if (address == null || !Number.isInteger(address) || address < 0 || address > 253) fail("The selected sender has an invalid J1939 source address.");
+    if (address == null || !Number.isInteger(address) || address < 0 || address > 253) fail(N_("The selected sender has an invalid J1939 source address."));
     if ((bus.devices ?? []).some((d: Data) => d.name !== sender && d.address === address))
-      fail("This J1939 source address is already used by another node.");
+      fail(N_("This J1939 source address is already used by another node."));
   }
   const occupied = new Set(other.filter(r=>r.can_id!=null).map(r=>r.extended+":"+r.can_id));
   const ops: Op[] = [], moves: {op:"relocate_frame";path:Path;destination:Path}[] = [];
   const changes: AssignmentPlan["changes"] = [];
   if (inferredAddress != null) ops.push({op:"set",path:[...target,"address"],value:inferredAddress});
   for (const {path,f,rf,owner} of records) {
+    if (samePath(owner,target) && rf.sender === sender) continue;
     let id = rf.can_id!;
     if (j1939 && rf.extended && sender && address != null) {
       const d = decodeJ1939(id);
       if (d.sa !== address) {
-        if (!rewriteSA) fail("Frame {name} has a different SA. Allow CAN ID changes or choose a matching node.",{name:f.name});
+        if (!rewriteSA) fail(N_("Frame {name} has a different SA. Allow CAN ID changes or choose a matching node."),{name:f.name});
         id = encodeJ1939(d.pgn,d.priority,address,d.da ?? 255);
       }
     }
     const key = rf.extended+":"+id;
-    if (occupied.has(key)) fail("Assigning frame {name} would create a duplicate CAN ID.",{name:f.name});
+    if (occupied.has(key)) fail(N_("Assigning frame {name} would create a duplicate CAN ID."),{name:f.name});
     occupied.add(key);
     if (id !== rf.can_id) changes.push({name:f.name,from:rf.can_id!,to:id});
     const set = (k:string,value:unknown) => ops.push({op:"set",path:[...path,k],value});

@@ -193,3 +193,23 @@ def test_values_keep_their_notation():
     assert to_node("2026-13-40", "date") == "2026-13-40"
     assert str(to_node("2026-10-26", "date")) == "2026-10-26"
     assert plain({"a": [True, 1, 1.5, "x"]}) == {"a": [True, 1, 1.5, "x"]}
+
+
+def test_relocate_batch_from_same_list():
+    source = """buses:
+  - name: can0
+    devices:
+      - name: vcu
+    frames:
+      - {name: a, id: 1}
+      - {name: b, id: 2}
+      - {name: c, id: 3}
+"""
+    bp = ["buses", 0]
+    dest = [*bp, "devices", 0, "frames"]
+    out = _edit(source, [{"op": "relocate_frame", "path": [*bp, "frames", i], "destination": dest} for i in (2, 0)])
+    bus = make_yaml(out).load(out)["buses"][0]
+    assert [f["name"] for f in bus["frames"]] == ["b"]
+    assert {f["name"] for f in bus["devices"][0]["frames"]} == {"a", "c"}
+    with pytest.raises(OpError):
+        _edit(source, [{"op": "relocate_frame", "path": [*bp, "frames", 0], "destination": ["buses", 1, "frames"]}])

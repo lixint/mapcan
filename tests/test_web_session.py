@@ -106,3 +106,50 @@ def test_undo_removes_a_file_made_after_that_state(minimal):
     assert s.undo()
     assert part.text is None and "include" not in s.text
     assert s.redo() and part.text is not None
+
+
+def test_relocate_frame_undo_and_redo(tmp_path):
+    p = tmp_path / "move.yaml"
+    original = """mapcan: 2
+document:
+  title: Move
+  language: en
+buses:
+  - name: can0
+    title: CAN0
+    protocol: can
+    bitrate: 250000
+    devices:
+      - name: vcu
+        title: VCU
+      - name: bms
+        title: BMS
+    frames:
+      - name: status
+        id: 0x123
+        length: 8
+        receivers: [bms]
+        signals:
+          - name: speed
+            encoding: number
+            start_bit: 0
+            bit_length: 16
+            # Keep this signal annotation
+            factor: 0.1
+"""
+    p.write_text(original, encoding="utf-8")
+    s = EditorSession(p)
+    assert s.map is not None
+    fp = ["buses", 0, "frames", 0]
+    destination = ["buses", 0, "devices", 0, "frames"]
+    assert s.apply([{"op": "relocate_frame", "path": fp, "destination": destination}])
+    assert s.map is not None
+    bus = s.map.buses[0]
+    assert not bus.frames
+    f = bus.devices[0].frames[0]
+    assert f.name == "status" and f.can_id == 0x123
+    assert f.sender_name == "vcu" and f.receiver_names == ["bms"]
+    assert f.signals[0].factor == 0.1
+    assert "# Keep this signal annotation" in s.text
+    assert s.undo() and s.text == original
+    assert s.redo() and s.map.buses[0].devices[0].frames[0].name == "status"

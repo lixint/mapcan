@@ -582,5 +582,6 @@
   "The following CAN IDs will change:": "Следующие CAN ID изменятся:",
   "Move existing frames without duplicating them. Keep receivers except the new sender. One undo step.": "Переместить кадры без копирования. Сохранить получателей, кроме нового отправителя. Один шаг отмены.",
   "{n} frame(s) selected": "Выбрано кадров: {n}",
-  "Assign frames": "Назначить кадры"
+  "Assign frames": "Назначить кадры",
+  "Choose a different sending node.": "Выберите другой отправляющий узел."
 }

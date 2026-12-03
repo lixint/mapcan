@@ -762,7 +762,8 @@ const assignmentPreview = computed(() => {
   const selected = a.selected.map(k => assignmentCandidates.value.find(r => r.key === k)?.path);
   if (selected.some(p => !p)) return { plan: null, error: t("The selected frame is unavailable.") };
   try {
-    return { plan: planAssignment(data.value, a.bus, selected as Path[], target, resolvedFrames.value, assignmentRewrite.value), error: "" };
+    const plan = planAssignment(data.value, a.bus, selected as Path[], target, resolvedFrames.value, assignmentRewrite.value);
+    return plan.ops.length ? { plan, error: "" } : { plan: null, error: t("Choose a different sending node.") };
   } catch (e) { return { plan: null, error: e instanceof Error ? e.message : String(e) }; }
 });
 const assignmentIsJ1939 = computed(() => assignment.value && getAt(data.value, assignment.value.bus)?.protocol === "j1939");
