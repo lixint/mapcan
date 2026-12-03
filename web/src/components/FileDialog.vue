@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Open / create / save as: browsing folders, recent files, typing a path by hand.
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { api } from "../api";
 import { actions, store, toast } from "../store";
 import type { FsEntry, FsList } from "../types";
@@ -29,6 +29,10 @@ const template = ref("canopen");
 const docLang = ref(matrix ? "zh" : "en");
 const matrixLanguages = [["zh", "简体中文"], ...DOC_LANGUAGES.filter(([code]) => code !== "zh")];
 const error = ref("");
+const matrixSheets = ref<{ name: string; compatible: boolean }[]>([]);
+const selectedSheets = ref<string[]>([]);
+const inspectedPath = ref("");
+const inspecting = ref(false);
 const loading = ref(false);
 const nameEl = ref<HTMLInputElement | null>(null);
 
@@ -75,6 +79,49 @@ const fullPath = computed(() => {
   return d.endsWith(sep.value) ? d + n : d + sep.value + n;
 });
 
+watch(fullPath, () => {
+  inspectedPath.value = "";
+  matrixSheets.value = [];
+  selectedSheets.value = [];
+});
+async function prepareMatrix(path: string): Promise<boolean> {
+  if (inspectedPath.value === path) {
+    if (matrixSheets.value.length > 1 && !selectedSheets.value.length) {
+      error.value = t("Select at least one worksheet.");
+      return false;
+    }
+    return selectedSheets.value.length > 0;
+  }
+  if (inspecting.value) return false;
+  inspecting.value = true;
+  error.value = "";
+  try {
+    const result = await api.matrixSheets({ source: path });
+    if (fullPath.value !== path) return false;
+    matrixSheets.value = result.sheets;
+    inspectedPath.value = path;
+    if (!result.sheets.some(s => s.compatible)) {
+      error.value = t("No worksheets match the communication matrix template.");
+      return false;
+    }
+    if (result.sheets.length === 1) {
+      selectedSheets.value = [result.sheets[0].name];
+      return true;
+    }
+    // Multi-sheet workbook always needs an explicit choice.
+    selectedSheets.value = [];
+    return false;
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e);
+    return false;
+  } finally {
+    inspecting.value = false;
+  }
+}
+function selectAllSheets() {
+  selectedSheets.value = matrixSheets.value.filter(s => s.compatible).map(s => s.name);
+}
+
 function pick(e: FsEntry) {
   if (e.is_dir) void go(e.path);
   else name.value = e.name;
@@ -92,11 +139,12 @@ async function submit() {
     toast(t("Enter a file name"));
     return;
   }
+  if (matrix && !await prepareMatrix(p)) return;
   let ok = false;
   if (props.mode === "open") ok = await actions.openFile(p);
   else if (props.mode === "new") ok = await actions.newFile(p, template.value, title.value.trim(), docLang.value);
   else if (props.mode === "example") ok = await actions.newFromExample(store.example ?? "", p);
-  else if (matrix) ok = await actions.importMatrix(p, docLang.value);
+  else if (matrix) ok = await actions.importMatrix(p, docLang.value, selectedSheets.value);
   else if (props.mode === "import") ok = await actions.importDbc(p, docLang.value);
   else ok = await actions.saveAs(p);
   if (ok) emit("close");
@@ -192,6 +240,20 @@ const fmtDate = (s: number) => new Date(s * 1000).toLocaleString("en-US", { date
                 <option v-for="[code, label] in (matrix ? matrixLanguages : DOC_LANGUAGES)" :key="code" :value="code">{{ t(label) }}</option>
               </select>
             </label>
+            <div v-if="matrix && inspectedPath === fullPath && matrixSheets.length > 1" class="field wide">
+              <span class="field-label">{{ t("Select worksheets to import") }}</span>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0">
+                <button type="button" @click="selectAllSheets">{{ t("Select all compatible worksheets") }}</button>
+                <button type="button" @click="selectedSheets = []">{{ t("Clear selection") }}</button>
+                <span class="muted">{{ t("{n} worksheets selected", { n: selectedSheets.length }) }}</span>
+              </div>
+              <div style="max-height:180px;overflow:auto">
+                <label v-for="sheet in matrixSheets" :key="sheet.name" style="display:flex;align-items:center;gap:8px;padding:4px">
+                  <input v-model="selectedSheets" type="checkbox" :value="sheet.name" :disabled="!sheet.compatible" />
+                  <span>{{ sheet.name }}</span><span v-if="!sheet.compatible" class="muted">{{ t("Incompatible template") }}</span>
+                </label>
+              </div>
+            </div>
             <p class="field wide muted">{{ matrix ? t("The map is written next to the Excel file, with its name.") : t("The map is written next to the DBC file, with its name.") }}</p>
           </template>
           <template v-if="mode === 'new'">
@@ -223,7 +285,7 @@ const fmtDate = (s: number) => new Date(s * 1000).toLocaleString("en-US", { date
       <span class="note">{{ importing && name.trim() ? importTarget : fullPath }}</span>
       <button v-if="canBrowse" :disabled="store.busy" :title="t('Choose with the system file dialog')" @click="browse">{{ t("Browse…") }}</button>
       <button @click="emit('close')">{{ t("Cancel") }}</button>
-      <button class="primary" :disabled="!name.trim() || store.busy" @click="submit">{{ t(ACTION[mode]) }}</button>
+      <button class="primary" :disabled="!name.trim() || store.busy || inspecting || (matrix && inspectedPath === fullPath && !selectedSheets.length)" @click="submit">{{ t(matrix && inspectedPath !== fullPath ? "Read worksheets" : ACTION[mode]) }}</button>
     </template>
   </Modal>
 </template>

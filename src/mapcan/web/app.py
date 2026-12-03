@@ -129,6 +129,10 @@ class ImportBody(BaseModel):
     overwrite: bool = False
 
 
+class MatrixImportBody(ImportBody):
+    sheets: list[str] | None = None
+
+
 class SaveAsBody(BaseModel):
     path: str
     overwrite: bool = False
@@ -812,8 +816,20 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
                                    make_text)
         return {**result, "warnings": warnings}
 
+    @app.post("/api/file/matrix_sheets")
+    async def file_matrix_sheets(body: ImportBody) -> dict:
+        from ..matrix import inspect_sheets
+
+        source = wsp.resolve(body.source)
+        if not source.is_file():
+            raise AppError(404, "not-found", _("file not found: {path}", path=source))
+        try:
+            return {"sheets": await run_in_threadpool(inspect_sheets, source)}
+        except Exception as e:
+            raise AppError(400, "import", str(e)) from e
+
     @app.post("/api/file/import_matrix")
-    async def file_import_matrix(body: ImportBody) -> dict:
+    async def file_import_matrix(body: MatrixImportBody) -> dict:
         from ..matrix import import_matrix
 
         source = wsp.resolve(body.source)
@@ -823,7 +839,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
 
         def make_text(path: Path) -> str:
             try:
-                text, found = import_matrix(source, path.stem, normalize_language(body.language) or "zh")
+                text, found = import_matrix(source, path.stem, normalize_language(body.language) or "zh", sheets=body.sheets)
             except Exception as e:  # noqa: BLE001 — report spreadsheet parsing errors
                 raise AppError(400, "import", _("could not import {name}: {error}", name=source.name, error=e)) from e
             warnings.extend(found)
