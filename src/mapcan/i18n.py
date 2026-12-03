@@ -13,7 +13,7 @@ from __future__ import annotations
 import re
 
 # Languages with document labels (table headings etc.); other languages get the English ones
-DOC_LANGUAGES = ("ru", "en")
+DOC_LANGUAGES = ("ru", "en", "zh")
 LANGUAGE_CODE = re.compile(r"[a-z]{2}")
 
 
