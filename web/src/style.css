@@ -1091,3 +1091,8 @@ h2 .renamable.secondary { color: var(--muted); }
 .tree-row.folder .ticon.tx { color: var(--ok); }
 .tree-row.folder .ticon.rx { color: var(--warning); }
 .tree-row.folder .tsub { font-size: 11px; }
+
+/* One viewport-clamped context menu for the navigation tree. */
+.dropdown.tree-context-menu { position: fixed; right: auto; z-index: 45; min-width: 200px; max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); overflow: auto; }
+.tree-context-menu .tree-context-title { font-size: 12px; color: var(--muted); padding: 5px 8px; border-bottom: 1px solid var(--line); max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-context-menu button.danger { color: var(--error); }

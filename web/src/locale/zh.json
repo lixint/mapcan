@@ -584,5 +584,16 @@
   "{n} frame(s) selected": "已选择 {n} 个报文",
   "Assign frames": "确认分配",
   "Choose a different sending node.": "请选择其他发送节点。",
-  "This is an implicit receive relationship. Edit the original frame in the Frames folder to change it.": "这是隐式接收关系。如需修改，请在「报文」目录编辑原始报文。"
+  "This is an implicit receive relationship. Edit the original frame in the Frames folder to change it.": "这是隐式接收关系。如需修改，请在「报文」目录编辑原始报文。",
+  "New bus": "新建总线",
+  "New device": "新建节点",
+  "New frame": "新建报文",
+  "Delete device": "删除节点",
+  "Delete frame": "删除报文",
+  "Delete signal": "删除信号",
+  "Open original frame": "打开原始报文",
+  "Manage node communication": "管理节点收发关系",
+  "Delete node {name} and its owned frames? Check references from other frames after deletion.": "删除节点 {name} 及其所属报文？删除后请检查其他报文中的节点引用。",
+  "Remove this receive relationship? The original frame is kept.": "解除此接收关系？原始报文将保留。",
+  "Delete {name}?": "确认删除 {name}？"
 }

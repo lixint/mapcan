@@ -584,5 +584,16 @@
   "{n} frame(s) selected": "Выбрано кадров: {n}",
   "Assign frames": "Назначить кадры",
   "Choose a different sending node.": "Выберите другой отправляющий узел.",
-  "This is an implicit receive relationship. Edit the original frame in the Frames folder to change it.": "Это неявная связь приёма. Измените исходный кадр в папке кадров."
+  "This is an implicit receive relationship. Edit the original frame in the Frames folder to change it.": "Это неявная связь приёма. Измените исходный кадр в папке кадров.",
+  "New bus": "Новая шина",
+  "New device": "Новое устройство",
+  "New frame": "Новый кадр",
+  "Delete device": "Удалить устройство",
+  "Delete frame": "Удалить кадр",
+  "Delete signal": "Удалить сигнал",
+  "Open original frame": "Открыть исходный кадр",
+  "Manage node communication": "Управлять обменом устройства",
+  "Delete node {name} and its owned frames? Check references from other frames after deletion.": "Удалить устройство {name} и его кадры? После удаления проверьте ссылки из других кадров.",
+  "Remove this receive relationship? The original frame is kept.": "Удалить связь приёма? Исходный кадр сохранится.",
+  "Delete {name}?": "Удалить {name}?"
 }

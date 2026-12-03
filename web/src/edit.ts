@@ -116,7 +116,7 @@ export const addDeviceInFile = exclusive(async function addDeviceInFile(busPath:
 });
 
 /** A new frame is not selected: the bus/device stays selected, and the frame appears in the Frames list. */
-export const addFrame = exclusive(function addFrame(ownerPath: Path): Promise<boolean> {
+export const addFrame = exclusive(function addFrame(ownerPath: Path, select = false): Promise<boolean> {
   const owner = getAt(data(), ownerPath);
   const bus = busOf(ownerPath);
   const isDevice = ownerPath.length === 4;
@@ -138,7 +138,7 @@ export const addFrame = exclusive(function addFrame(ownerPath: Path): Promise<bo
     value.length = 8;
     value.cycle_ms = 100;
     value.signals = [];
-    return insertAndSelect([...ownerPath, "frames"], value, [], false);
+    return insertAndSelect([...ownerPath, "frames"], value, [], select);
   }
   if (bus.protocol === "canopen" && isDevice) {
     const usedTypes = new Set((owner.frames ?? []).map((f: Data) => f.canopen));
@@ -155,7 +155,7 @@ export const addFrame = exclusive(function addFrame(ownerPath: Path): Promise<bo
   value.length = 8;
   value.cycle_ms = 100;
   value.signals = [];
-  return insertAndSelect([...ownerPath, "frames"], value, [], false);
+  return insertAndSelect([...ownerPath, "frames"], value, [], select);
 });
 
 export const addSignal = exclusive(function addSignal(framePath: Path, layout?: { start_bit: number; bit_length: number }, name?: string): Promise<boolean> {
