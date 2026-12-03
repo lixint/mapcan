@@ -29,6 +29,7 @@ import RevisionTimeline from "./RevisionTimeline.vue";
 import { dictionary, kindOf, objectTypeOps, objectValue, SDO_FUNCTIONS, sdoEnabled, withSdo } from "../od";
 import ValueTable from "./ValueTable.vue";
 import { t } from "../i18n";
+import { protocolConversionOps, type BusProtocol } from "../protocolConversion";
 
 
 const path = computed<Path>(() => store.selected);
@@ -180,7 +181,37 @@ function placeholderFor(def: FieldDef): string {
   return placeholderOf(def, formCtx.value);
 }
 
+async function changeBusProtocol(bp: Path, value: unknown) {
+  if (value !== "can" && value !== "j1939" && value !== "canopen") return;
+  const state = store.state;
+  if (!state || !state.resolved) { toast(t("Resolve the current map before changing the protocol.")); return; }
+  if (getAt(data.value, bp)?.protocol === value) return;
+  if (state.included.some(part => startsWith(part.path, bp) || startsWith(bp, part.path))) {
+    toast(t("Protocol conversion of a bus with included files is not supported yet."));
+    return;
+  }
+  try {
+    const ops = protocolConversionOps(data.value, bp, value as BusProtocol, resolvedFrames.value);
+    if (!ops.length) return;
+    const answer = await askUser(t("Convert bus protocol"),
+      t("CAN IDs, signal layouts and routing will be preserved. Protocol-specific fields not supported by the target will be removed (including SPN or CANopen object indexes). The conversion is one undo step. Continue?"),
+      [{ label: t("Cancel"), value: "cancel" }, { label: t("Convert"), value: "ok", kind: "primary" }]);
+    if (answer !== "ok") return;
+    if (store.state?.version !== state.version || store.state?.file !== state.file) {
+      toast(t("The map changed. Please retry protocol conversion."));
+      return;
+    }
+    await actions.apply(ops);
+  } catch (e) {
+    toast(e instanceof Error ? e.message : String(e));
+  }
+}
+
 function commit(def: FieldDef, value: unknown, at?: Path) {
+  if (def.key === "protocol") {
+    void changeBusProtocol(at ? at.slice(0, -1) : path.value, value);
+    return;
+  }
   // The selection moved before the field lost focus: the value goes to the node the field belongs to
   const owner = at ? at.slice(0, at.length - def.key.split(".").length) : null;
   if (owner && !samePath(owner, path.value)) {
