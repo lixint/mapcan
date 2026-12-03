@@ -70,7 +70,11 @@ function commit() {
 }
 
 function onSelect(e: Event) {
-  emit("commit", selectValue((e.target as HTMLSelectElement).value, props.def.numeric), props.path);
+  const select = e.target as HTMLSelectElement;
+  const next = selectValue(select.value, props.def.numeric);
+  // A protocol change is confirmed asynchronously; keep the actual stored selection until it succeeds.
+  if (props.def.key === "protocol") select.value = String(props.value ?? "");
+  emit("commit", next, props.path);
 }
 
 // Set of devices: the options in their order, unknown names from the map at the end (they can be unset)

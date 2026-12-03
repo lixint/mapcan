@@ -1,0 +1,17 @@
+{
+  "The selected bus is unavailable.": "所选总线不可用。",
+  "Convert to CAN (explicit IDs) first before switching between J1939 and CANopen.": "J1939 与 CANopen 之间切换时，请先转换为 CAN（显式 ID）。",
+  "CANopen object dictionaries cannot be converted automatically. Keep the original bus or remove its dictionary explicitly.": "CANopen 对象字典无法自动转换。请保留原总线或明确移除对象字典。",
+  "Frame {name} has no resolved CAN ID. Fix it before changing the protocol.": "报文 {name} 无法解析 CAN ID，请修正后再切换协议。",
+  "Frame {name} contains SDO data that cannot be converted automatically.": "报文 {name} 包含无法自动转换的 SDO 数据。",
+  "Frame {name} exceeds 8 bytes. Transport or CAN FD semantics must be reviewed before conversion.": "报文 {name} 超过 8 字节，转换前需确认传输协议或 CAN FD 的含义。",
+  "Frame {name} uses an 11-bit ID. J1939 requires 29-bit IDs.": "报文 {name} 使用 11 位 ID，J1939 要求 29 位扩展帧。",
+  "Frame {name} contains Motorola signals. Changing the protocol would violate its byte-order rules.": "报文 {name} 包含 Motorola 信号，切换协议会违反目标协议的字节序规则。",
+  "Frame {name} is received from outside the map. Move it to the bus and set its receivers before conversion.": "报文 {name} 由协议外节点发送，请先将其移到总线下并设置接收节点。",
+  "Resolve the current map before changing the protocol.": "请先修复当前协议的解析问题，再切换协议。",
+  "Protocol conversion of a bus with included files is not supported yet.": "暂不支持含独立引用文件的总线自动转换。",
+  "Convert bus protocol": "转换总线协议",
+  "CAN IDs, signal layouts and routing will be preserved. Protocol-specific fields not supported by the target will be removed (including SPN or CANopen object indexes). The conversion is one undo step. Continue?": "CAN ID、信号布局和收发关系保持不变。目标协议不支持的专用字段（包括 SPN 或 CANopen 对象索引）将被移除。本次转换可一次撤销。是否继续？",
+  "Convert": "转换",
+  "The map changed. Please retry protocol conversion.": "当前协议已发生变化，请重新执行转换。"
+}
