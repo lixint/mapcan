@@ -19,6 +19,7 @@ from ruamel.yaml import YAML
 from .. import bits
 from ..model import MapCan, enum_entries, text
 from ..protocols import j1939_decode
+from ..export_names import frame_export_name
 from ..validate import validate_text
 
 HEADERS = (
@@ -491,7 +492,7 @@ def _write_row(ws, row, values, fill=None):
 
 
 def export_matrix(cmap: MapCan, path: str | Path, lang: str | None = None,
-                  motorola: str = "msb") -> Path:
+                  motorola: str = "msb", *, append_timing: bool = False) -> Path:
     """Write the separate A:AE matrix. Unsupported layout types fail rather than silently flatten."""
     if motorola not in ("msb", "lsb"):
         raise ValueError("Motorola convention must be msb or lsb")
@@ -526,7 +527,7 @@ def export_matrix(cmap: MapCan, path: str | Path, lang: str | None = None,
                     "Cycle" if f.cycle_ms else "Event" if f.trigger == "event" else
                     "OnRequest" if f.trigger == "on_request" else None)
             values = [None] * 31
-            values[:8] = [tr(f.title) or f.name, ("Extended" if f.extended and f.can_id <= 0x7FF else meta.get("message_type", "Normal")), _hex(f.can_id),
+            values[:8] = [frame_export_name(tr(f.title) or f.name, f, append_timing), ("Extended" if f.extended and f.can_id <= 0x7FF else meta.get("message_type", "Normal")), _hex(f.can_id),
                           pgn, send or meta.get("message_send_type"), f.cycle_ms, f.length,
                           tr(f.description) or None]
             values[27:31] = [note or None, meta.get("fast_cycle"), meta.get("repetitions"), meta.get("delay")]

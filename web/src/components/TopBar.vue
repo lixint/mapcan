@@ -14,6 +14,7 @@ type Menu = "file" | "export" | "git" | "save" | "update" | "user" | "more";
 const menu = ref<Menu | null>(null);
 const theme = ref<string>(localStorage.getItem("mapcan-theme") ?? "auto");
 const hasMap = computed(() => !!store.state);
+const appendFrameTiming = ref(false);
 const pdfTitle = computed(() => store.pdfTemplates.find((x) => x.name === store.pdfTemplate)?.title ?? "");
 
 function applyTheme() {
@@ -59,7 +60,8 @@ const DEV: ExportItem[] = [
 ];
 function downloadUrl(it: ExportItem) {
   const doc = DOCUMENTS.includes(it);
-  return api.exportUrl(it.fmt, true, it.fmt === "pdf" ? store.pdfTemplate : undefined, doc ? exportLang(it.fmt) : undefined);
+  return api.exportUrl(it.fmt, true, it.fmt === "pdf" ? store.pdfTemplate : undefined, doc ? exportLang(it.fmt) : undefined,
+    appendFrameTiming.value && ["xlsx-matrix", "dbc"].includes(it.fmt));
 }
 
 // ---- git
@@ -320,6 +322,10 @@ onBeforeUnmount(() => {
             <select :value="store.docLang || lang" @change="store.docLang = ($event.target as HTMLSelectElement).value">
               <option v-for="[code, label] in docLanguages(lang)" :key="code" :value="code">{{ t(label) }}</option>
             </select>
+          </label>
+          <label class="dd-timing" @click.stop>
+            <input v-model="appendFrameTiming" type="checkbox" />
+            <span>{{ t("Append timing to frame names (matrix Excel / DBC)") }}</span>
           </label>
           <template v-for="[title, items] in ([['', DOCUMENTS], [t('For developers'), DEV]] as const)" :key="title">
             <div v-if="title" class="dd-title">{{ title }}</div>

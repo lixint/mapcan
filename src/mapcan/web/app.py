@@ -369,7 +369,7 @@ def _zip(paths: list[Path], root: Path) -> bytes:
     return buf.getvalue()
 
 
-def build_export(cmap: MapCan, fmt: str, stem: str, lang: str | None, template: str | None = None) -> bytes:
+def build_export(cmap: MapCan, fmt: str, stem: str, lang: str | None, template: str | None = None, append_timing: bool = False) -> bytes:
     from ..codegen.c import generate_c
     from ..codegen.py import generate_py
     from ..export.dbc import export_dbc
@@ -389,7 +389,7 @@ def build_export(cmap: MapCan, fmt: str, stem: str, lang: str | None, template: 
         if fmt == "xlsx-matrix":
             from ..matrix import export_matrix
 
-            return export_matrix(cmap, root / f"{stem}-matrix.xlsx", lang=lang).read_bytes()
+            return export_matrix(cmap, root / f"{stem}-matrix.xlsx", lang=lang, append_timing=append_timing).read_bytes()
         if fmt == "xlsx":
             from ..export.xlsx import export_xlsx
 
@@ -399,7 +399,7 @@ def build_export(cmap: MapCan, fmt: str, stem: str, lang: str | None, template: 
 
             return export_pdf(cmap, root / f"{stem}.pdf", template=template, lang=lang).read_bytes()
         if fmt == "dbc":
-            return _zip(export_dbc(cmap, root), root)
+            return _zip(export_dbc(cmap, root, append_timing=append_timing), root)
         if fmt == "eds":
             from ..export.eds import export_eds
 
@@ -948,7 +948,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
 
     @app.get("/api/export/{fmt}")
     async def get_export(fmt: str, lang: str | None = None, download: bool = False,
-                         template: str | None = None) -> Response:
+                         template: str | None = None, append_timing: bool = False) -> Response:
         from ..export.pdf import DEFAULT_TEMPLATE_NAME, PDF_TEMPLATE_ALIASES, PDF_TEMPLATES
 
         if template is not None:
@@ -969,7 +969,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
         media, ext = EXPORT_FORMATS[fmt]
         stem = s.path.stem
         try:
-            data = await run_in_threadpool(build_export, cmap, fmt, stem, lang, template)
+            data = await run_in_threadpool(build_export, cmap, fmt, stem, lang, template, append_timing)
         except AppError:
             raise                # a missing extra: its code tells the UI what to install
         except Exception as e:  # noqa: BLE001 — show the cause in the UI

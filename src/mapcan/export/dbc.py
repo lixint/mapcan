@@ -23,6 +23,7 @@ from .. import bits as B
 from ..i18n import _
 from ..model import Bus, MapCan, Signal, enum_entries, text
 from ..units import dbc_unit
+from ..export_names import frame_export_name
 
 DBC_ENCODING = "cp1251"
 
@@ -83,7 +84,8 @@ def _signal(name: str, s: Signal, start: int, length: int, lang: str, comment: s
     )
 
 
-def bus_database(cmap: MapCan, bus: Bus, lang: str | None = None) -> cantools.database.Database:
+def bus_database(cmap: MapCan, bus: Bus, lang: str | None = None, *,
+                 append_timing: bool = False) -> cantools.database.Database:
     lang = lang or cmap.lang
 
     def t(value) -> str:
@@ -91,6 +93,7 @@ def bus_database(cmap: MapCan, bus: Bus, lang: str | None = None) -> cantools.da
 
     nodes = [Node(name=d.name, comment=t(d.title) or None) for d in bus.devices]
     messages = []
+    exported_names: set[str] = set()
     for f in bus.all_frames():
         if f.can_id is None:
             continue
@@ -137,9 +140,13 @@ def bus_database(cmap: MapCan, bus: Bus, lang: str | None = None) -> cantools.da
             msg_attributes["CANFD_BRS"] = DbcAttribute(
                 value=ATTRIBUTE_DEFINITION_CANFD_BRS.choices.index("0"), definition=ATTRIBUTE_DEFINITION_CANFD_BRS)
         msg_specifics = DbcSpecifics(attributes=msg_attributes) if msg_attributes else None
+        name = frame_export_name(f.name, f, append_timing)
+        if append_timing and name in exported_names:
+            raise ValueError(f"Duplicate exported DBC frame name: {name}")
+        exported_names.add(name)
         messages.append(Message(
             frame_id=f.can_id,
-            name=f.name,
+            name=name,
             length=f.length,
             signals=sigs,
             senders=senders,
@@ -182,7 +189,7 @@ def unencodable(text_: str, encoding: str = DBC_ENCODING) -> str:
 
 
 def export_dbc(cmap: MapCan, out: str | Path, bus_name: str | None = None,
-               warn: Callable[[str], None] | None = None) -> list[Path]:
+               warn: Callable[[str], None] | None = None, *, append_timing: bool = False) -> list[Path]:
     """One DBC per bus. If there is one bus or it is given, ``out`` is the file path,
     otherwise ``out`` is a folder (or a name pattern) and <bus>.dbc files are created.
 
@@ -200,7 +207,7 @@ def export_dbc(cmap: MapCan, out: str | Path, bus_name: str | None = None,
             base = out if out.suffix == "" else out.parent
             path = base / f"{b.name}.dbc"
         path.parent.mkdir(parents=True, exist_ok=True)
-        dbc = bus_database(cmap, b).as_dbc_string()
+        dbc = bus_database(cmap, b, append_timing=append_timing).as_dbc_string()
         # DBC knows two's complement only: signals in ones' complement or sign-magnitude read differently there
         other = [f"{f.name}.{s.name}" for f in b.all_frames() for s in f.layout
                  if s.signed and s.signed_code in ("ones_complement", "sign_magnitude")]

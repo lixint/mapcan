@@ -95,11 +95,12 @@ export const api = {
     fd.append("file", file);
     return call<DiffResult>("POST", "/api/diff/upload", fd);
   },
-  exportUrl: (fmt: string, download = false, template?: string, lang?: string) => {
+  exportUrl: (fmt: string, download = false, template?: string, lang?: string, appendTiming = false) => {
     const q = new URLSearchParams();
     if (download) q.set("download", "true");
     if (template) q.set("template", template);
     if (lang) q.set("lang", lang);
+    if (appendTiming) q.set("append_timing", "true");
     const s = q.toString();
     return `/api/export/${fmt}${s ? "?" + s : ""}`;
   },

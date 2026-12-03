@@ -423,13 +423,14 @@ def export_matrix_cmd(
     out: Optional[Path] = typer.Option(None, "-o", "--output"),
     lang: Optional[str] = LangOpt,
     force: bool = ForceOpt,
+    append_timing: bool = typer.Option(False, "--append-timing", help="Append transmission timing to exported frame names."),
     motorola: str = typer.Option("msb", "--motorola"),
 ) -> None:
     _need("xlsx")
     from .matrix import export_matrix
 
     res = _load_checked(path, force)
-    _done(export_matrix(res.map, out or path.with_name(path.stem + "-matrix.xlsx"), lang, motorola))
+    _done(export_matrix(res.map, out or path.with_name(path.stem + "-matrix.xlsx"), lang, motorola, append_timing=append_timing))
 
 
 @export_app.command("pdf", help=_("PDF via Typst: title page, contents, bit diagrams, tables; ESKD template."))
@@ -489,11 +490,12 @@ def export_dbc_cmd(
                                        help=_(".dbc file (single bus) or a folder.")),
     bus: Optional[str] = typer.Option(None, "--bus", help=_("Only the given bus.")),
     force: bool = ForceOpt,
+    append_timing: bool = typer.Option(False, "--append-timing", help="Append transmission timing to exported frame names."),
 ) -> None:
     from .export.dbc import export_dbc
 
     res = _load_checked(path, force)
-    _done(export_dbc(res.map, out or Path("."), bus, warn=_warn))
+    _done(export_dbc(res.map, out or Path("."), bus, warn=_warn, append_timing=append_timing))
 
 
 @export_app.command("eds", help=_(

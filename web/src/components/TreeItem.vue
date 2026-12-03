@@ -181,9 +181,9 @@ function click(e: MouseEvent) {
           <span v-else class="tlabel" @dblclick.stop="startRename(titled ? 'title' : 'name')"><SepText :text="node.label" /></span>
           <svg v-if="link" class="link-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12V8a2 2 0 0 1 2-2h7M9.5 3.5L12 6l-2.5 2.5" /></svg>
         </span>
-        <span v-if="two" class="tline2">
+        <span v-if="two" class="tline2" :class="{ 'frame-identifiers': node.kind === 'frame' }">
           <span v-if="node.kind === 'device' && nodeData?.short" class="mono" @dblclick.stop="startRename('short')">{{ nodeData.short }}</span>
-          <span v-if="ident" class="mono" :title="node.kind === 'bus' ? undefined : node.subHint">{{ ident }}</span>
+          <span v-if="ident" class="mono" :title="node.kind === 'bus' ? undefined : node.subHint || ident">{{ ident }}</span>
           <span v-if="node.meta">{{ node.meta }}</span>
         </span>
       </span>

@@ -242,17 +242,17 @@ const fmtDate = (s: number) => new Date(s * 1000).toLocaleString("en-US", { date
                 <option v-for="[code, label] in (matrix ? matrixLanguages : DOC_LANGUAGES)" :key="code" :value="code">{{ t(label) }}</option>
               </select>
             </label>
-            <div v-if="matrix" class="field wide">
-              <label style="display:flex;align-items:center;gap:8px">
+            <div v-if="matrix" class="field wide matrix-import-options">
+              <label class="matrix-option">
                 <input v-model="autoCreateNodes" type="checkbox" />
                 <span>{{ t("Automatically create nodes") }}</span>
               </label>
-              <p class="muted" style="margin:4px 0 8px">{{ t("Group J1939 frames by source address; otherwise keep frames on the bus.") }}</p>
-              <label style="display:flex;align-items:center;gap:8px">
+              <p class="muted matrix-option-help">{{ t("Group J1939 frames by source address; otherwise keep frames on the bus.") }}</p>
+              <label class="matrix-option">
                 <input v-model="useEnum" type="checkbox" />
                 <span>{{ t("Use enum signals") }}</span>
               </label>
-              <p class="muted" style="margin:4px 0">{{ t("Convert compatible value descriptions to enums; otherwise keep numeric signals and preserve value descriptions in remarks.") }}</p>
+              <p class="muted matrix-option-help">{{ t("Convert compatible value descriptions to enums; otherwise keep numeric signals and preserve value descriptions in remarks.") }}</p>
             </div>
             <div v-if="matrix && inspectedPath === fullPath && matrixSheets.length > 1" class="field wide">
               <span class="field-label">{{ t("Select worksheets to import") }}</span>

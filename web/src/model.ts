@@ -190,8 +190,19 @@ function markIncluded(nodes: TreeNode[], included: Included[]): void {
   }
 }
 
-export function frameSub(rf: ResolvedFrame | undefined): string {
-  return rf ? hex(rf.can_id, rf.extended ? 8 : 3) : "";
+export function frameSub(rf: ResolvedFrame | undefined, pgn?: number | null): string {
+  const id = rf ? hex(rf.can_id, rf.extended ? 8 : 3) : "—";
+  return pgn != null ? `ID ${id} · PGN ${hex(pgn, 4)}` : rf ? id : "";
+}
+
+function treePgn(bus: Data, f: Data, rf: ResolvedFrame | undefined): number | null {
+  if (bus.protocol !== "j1939") return null;
+  if (rf?.can_id != null) {
+    if (!rf.extended) return null;
+    const field = (rf.can_id >>> 8) & 0x3ffff;
+    return ((field >>> 8) & 0xff) < 240 ? field & 0x3ff00 : field;
+  }
+  return typeof f.pgn === "number" ? f.pgn : null;
 }
 
 // The data may not pass the schema (the YAML draft is applied while typing): an empty item "- " is null,
@@ -256,11 +267,11 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
       const fnode: TreeNode = {
         key: pathKey(fp), path: fp, kind: "frame",
         label: fromOther ? `${labelOf(rf!.sender)} · ${displayName(f, lang)}` : displayName(f, lang),
-        sub: f.pgn != null ? `PGN ${hex(f.pgn, 4)}` : frameSub(rf), children: [],
+        sub: frameSub(rf, treePgn(bus, f, rf)), children: [],
         meta: signalsMeta(f),
         dir: rf?.device ? rf.direction : null,
         search: [f.name, txt(f.title, lang), txt(f.description, lang), rf?.can_id != null ? hex(rf.can_id) : "",
-          rf?.can_id != null ? String(rf.can_id) : "", f.pgn != null ? hex(f.pgn, 4) : ""].join(" ").toLowerCase(),
+          rf?.can_id != null ? String(rf.can_id) : "", treePgn(bus, f, rf) != null ? hex(treePgn(bus, f, rf), 4) : ""].join(" ").toLowerCase(),
       };
       // Signal and flag editors are reached from the frame layout, not from the traffic tree.
       fnode.search += " " + list(f.signals).map((signal: Data) => [signal.name, txt(signal.title, lang), txt(signal.description, lang)].join(" ")).join(" ").toLowerCase();
@@ -285,9 +296,9 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
         dnode.children.push({
           key: `${pathKey(dp)}/received:${pathKey(rf.path)}`, path: rf.path, kind: "frame",
           label: senderLabel ? `${senderLabel} · ${displayName(frame, lang)}` : displayName(frame, lang),
-          sub: frameSub(rf), meta: signalsMeta(frame), children: [], dir: "rx", from: senderLabel || rf.sender || "", receiver: d.name,
+          sub: frameSub(rf, treePgn(bus, frame, rf)), meta: signalsMeta(frame), children: [], dir: "rx", from: senderLabel || rf.sender || "", receiver: d.name,
           search: [rf.name, txt(frame.title, lang), rf.sender ?? "", sender?.short ?? "", txt(sender?.title, lang),
-            rf.can_id != null ? hex(rf.can_id) : ""].join(" ").toLowerCase(),
+            rf.can_id != null ? hex(rf.can_id) : "", frameSub(rf, treePgn(bus, frame, rf))].join(" ").toLowerCase(),
         });
       }
       // Frames the device sends that are described at their receiver (sender: this device): links too, the label
@@ -298,9 +309,9 @@ export function buildTree(data: Data, frames: Map<string, ResolvedFrame>, lang: 
         const frame = obj(getAt(data, rf.path));
         dnode.children.push({
           key: `${pathKey(dp)}/sent:${pathKey(rf.path)}`, path: rf.path, kind: "frame",
-          label: `${ownerLabel} · ${displayName(frame, lang)}`, sub: frameSub(rf), meta: signalsMeta(frame), children: [], dir: "tx",
+          label: `${ownerLabel} · ${displayName(frame, lang)}`, sub: frameSub(rf, treePgn(bus, frame, rf)), meta: signalsMeta(frame), children: [], dir: "tx",
           to: ownerLabel, sender: d.name,
-          search: [rf.name, txt(frame.title, lang), rf.device, ownerLabel, rf.can_id != null ? hex(rf.can_id) : ""]
+          search: [rf.name, txt(frame.title, lang), rf.device, ownerLabel, rf.can_id != null ? hex(rf.can_id) : "", frameSub(rf, treePgn(bus, frame, rf))]
             .join(" ").toLowerCase(),
         });
       }

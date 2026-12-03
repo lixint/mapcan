@@ -1065,3 +1065,13 @@ h2 .renamable.secondary { color: var(--muted); }
 .seg-btn:disabled { cursor: default; }
 .structure-values th.ic { width: 34px; }
 .structure-values th.ic .i { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+
+/* Keep import checkboxes independent of .field input { width: 100% }. */
+.matrix-import-options .matrix-option { display: grid; grid-template-columns: 18px minmax(0, 1fr); align-items: center; gap: 8px; }
+.matrix-import-options .matrix-option input[type="checkbox"] { width: 16px; height: 16px; margin: 0; justify-self: start; }
+.matrix-import-options .matrix-option-help { margin: 0 0 8px 26px; }
+.matrix-import-options .matrix-option-help:last-child { margin-bottom: 0; }
+.dd-timing { display: flex; gap: 8px; align-items: flex-start; padding: 6px 12px; font-size: 12px; cursor: pointer; }
+.dd-timing input { flex: none; margin: 2px 0 0; width: 16px; height: 16px; }
+.tline2.frame-identifiers { flex-wrap: wrap; gap: 2px 8px; white-space: normal; }
+.tline2.frame-identifiers .mono { overflow-wrap: anywhere; }

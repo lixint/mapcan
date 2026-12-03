@@ -543,5 +543,6 @@
   "Convert bus protocol": "转换总线协议",
   "CAN IDs, signal layouts and routing will be preserved. Protocol-specific fields not supported by the target will be removed (including SPN or CANopen object indexes). The conversion is one undo step. Continue?": "CAN ID、信号布局和收发关系保持不变。目标协议不支持的专用字段（包括 SPN 或 CANopen 对象索引）将被移除。本次转换可一次撤销。是否继续？",
   "Convert": "转换",
-  "The map changed. Please retry protocol conversion.": "当前协议已发生变化，请重新执行转换。"
+  "The map changed. Please retry protocol conversion.": "当前协议已发生变化，请重新执行转换。",
+  "Append timing to frame names (matrix Excel / DBC)": "报文名称附加周期（通讯矩阵 Excel / DBC）"
 }
