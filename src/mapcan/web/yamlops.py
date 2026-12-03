@@ -811,6 +811,33 @@ def op_move(doc, path: list, to: int) -> None:
     parent.insert(to, item)
 
 
+def op_relocate_frame(doc, path: list, destination: list) -> None:
+    """Move a frame within a bus, keeping its round-trip YAML node."""
+    def frame_list(p):
+        return (isinstance(p, list) and p[:1] == ["buses"] and p[-1:] == ["frames"]
+                and (len(p) == 3 or (len(p) == 5 and p[2] == "devices")))
+    if (not frame_list(path[:-1]) or not frame_list(destination)
+            or path[:2] != destination[:2] or path[:-1] == destination):
+        raise OpError("Frame relocation requires different frame lists on the same bus")
+    source, last = _parent(doc, path)
+    if not isinstance(source, list) or not 0 <= int(last) < len(source):
+        raise OpError("Frame relocation source is unavailable")
+    parent, key = _parent(doc, destination)
+    if not isinstance(parent, dict):
+        raise OpError("Frame relocation destination is unavailable")
+    if parent.get(key) is None:
+        op_set(doc, destination, [])
+    target = _get(doc, destination)
+    if not isinstance(target, list):
+        raise OpError("Frame relocation destination is not a list")
+    idx = int(last)
+    comment = source.ca.items.get(idx) if isinstance(source, CommentedSeq) else None
+    item = source.pop(idx)
+    target.append(item)
+    if comment is not None and isinstance(target, CommentedSeq):
+        target.ca.items[len(target) - 1] = comment
+
+
 def op_rename_key(doc, path: list, new_key: Any) -> None:
     """Rename a key of a mapping keeping its position (e.g. a number in a value table)."""
     parent, last = _parent(doc, path)
@@ -940,6 +967,7 @@ OPS = {
     "remove": lambda d, o: op_remove(d, o["path"]),
     "insert": lambda d, o: op_insert(d, o["path"], o.get("value"), o.get("index")),
     "move": lambda d, o: op_move(d, o["path"], o["to"]),
+    "relocate_frame": lambda d, o: op_relocate_frame(d, o["path"], o["destination"]),
     "rename_key": lambda d, o: op_rename_key(d, o["path"], o["new_key"]),
     "set_layout": lambda d, o: op_set_layout(d, o["path"], o["start_bit"], o["bit_length"]),
 }

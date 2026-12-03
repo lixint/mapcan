@@ -307,6 +307,12 @@ class EditorSession:
         out: dict[str | None, list[dict]] = {}
         for o in ops:
             path = o.get("path")
+            if o.get("op") == "relocate_frame" and src is not None:
+                dest = o.get("destination")
+                if not isinstance(dest, list) or not isinstance(path, list):
+                    raise OpError("Invalid frame relocation path")
+                if any(src.is_included(tuple(p)) for p in (path, dest, dest[:-1])):
+                    raise OpError("Frame relocation across included files is not supported")
             target, local = None, path
             if src is not None and isinstance(path, list):
                 file, lp = src.origin(tuple(int(x) if isinstance(x, str) and x.isdigit() else x for x in path))
