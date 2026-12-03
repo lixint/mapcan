@@ -159,6 +159,8 @@ def _read_signal(row, used, where, warnings, motorola):
     if kind not in representations:
         raise ValueError(f"{where}: unsupported Data Type {row[14]!r}")
     rep = representations[kind]
+    if rep == "float":
+        raise ValueError(f"{where}: IEEE 754 signals require a defined hexadecimal representation; not supported yet")
     factor, offset = _float(row[15], 1), _float(row[16], 0)
     if factor == 0:
         raise ValueError(f"{where}: zero resolution")
@@ -214,9 +216,12 @@ def _read_signal(row, used, where, warnings, motorola):
     value_desc = _string(row[26])
     if value_desc:
         choices = _choices(value_desc, int(high)) if rep == "unsigned" and factor == 1 and offset == 0 else {}
-        if choices and not s.get("unit"):
+        if choices and not s.get("unit") and not invalid:
             s["encoding"] = "enum"
             s["values"] = choices
+            for k in ("min", "max"):
+                if k in s and s[k] != (physical[0] if k == "min" else physical[1]):
+                    meta["source_" + k] = s[k]
             for k in ("factor", "offset", "representation", "min", "max"):
                 s.pop(k, None)
         else:
@@ -329,8 +334,8 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
     y.dump(doc, buf)
     source = buf.getvalue()
     result, report = validate_text(source)
-    if result.map is None:
-        raise ValueError("; ".join(d.message for d in report.diagnostics[:10]))
+    if result.map is None or report.errors:
+        raise ValueError("; ".join(d.message for d in report.diagnostics if d.level == "error") or "Invalid matrix")
     warnings.extend(d.message for d in report.diagnostics if d.level != "info")
     return source, warnings
 
@@ -374,8 +379,8 @@ def export_matrix(cmap: MapCan, path: str | Path, lang: str | None = None,
         return text(value, lang, cmap.lang)
 
     for bus in cmap.buses:
-        if bus.protocol == "canopen":
-            raise ValueError("CANopen object dictionaries are not representable in this matrix")
+        if bus.protocol != "can":
+            raise ValueError("Only explicit-ID CAN/CAN FD buses are supported in this matrix version; protocol metadata would be lost")
         base = re.sub(r"[\[\]:*?/\\]", "_", bus.name)[:31] or "CAN"
         name = _name(base, used, "CAN")[:31]
         if name in wb.sheetnames:
@@ -388,12 +393,12 @@ def export_matrix(cmap: MapCan, path: str | Path, lang: str | None = None,
             ws.column_dimensions[get_column_letter(i)].width = width
         row = 2
         for f in bus.all_frames():
+            if f.can_id is not None and f.extended and f.can_id <= 0x7FF:
+                raise ValueError(f"{f.name}: extended identifier <= 0x7FF cannot be distinguished from standard ID in this template")
             if f.can_id is None or f.length is None:
                 raise ValueError(f"{f.name}: unresolved CAN ID or length")
             note, meta = _split_comment(tr(f.comment))
             route = f"{f.sender_name} to {', '.join(f.receiver_names)}" if f.sender_name else meta.get("pgn_or_route")
-            if bus.protocol == "j1939" and not route:
-                route = _hex(f.pgn)
             send = ("CycleAndEvent" if f.cycle_ms and f.trigger == "event" else
                     "Cycle" if f.cycle_ms else "Event" if f.trigger == "event" else
                     "OnRequest" if f.trigger == "on_request" else None)
@@ -408,7 +413,7 @@ def export_matrix(cmap: MapCan, path: str | Path, lang: str | None = None,
             for s in f.signals:
                 if s.encoding not in ("number", "enum") or s.mux is not None or s.multiplexer or s.source:
                     raise ValueError(f"{f.name}.{s.name}: signal layout is not representable in this matrix")
-                if s.representation not in ("unsigned", "twos_complement", "float") or s.representation == "float":
+                if s.representation not in ("unsigned", "twos_complement"):
                     raise ValueError(f"{f.name}.{s.name}: unsupported number representation")
                 note, sm = _split_comment(tr(s.comment))
                 low, high = bits.raw_range(s.bit_length, s.signed, s.signed_code)
@@ -432,7 +437,7 @@ def export_matrix(cmap: MapCan, path: str | Path, lang: str | None = None,
                     vals or sm.get("value_description"), note or None,
                 ]
                 if "source_min" in sm or "source_max" in sm:
-                    cells[27] = (note + "\n" if note else "") + "Original Excel physical range outside bit width: " + str(
+                    cells[27] = (note + "\n" if note else "") + "Original Excel physical limits retained as remarks: " + str(
                         {k: v for k, v in sm.items() if k in ("source_min", "source_max")})
                 _write_row(ws, row, cells)
                 longest = max((len(str(c or "")) for c in (cells[26], cells[27])), default=0)

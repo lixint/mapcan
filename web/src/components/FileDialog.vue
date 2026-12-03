@@ -26,7 +26,8 @@ const dirInput = ref("");
 const name = ref("");
 const title = ref("");
 const template = ref("canopen");
-const docLang = ref("en");
+const docLang = ref(matrix ? "zh" : "en");
+const matrixLanguages = [["zh", "简体中文"], ...DOC_LANGUAGES.filter(([code]) => code !== "zh")];
 const error = ref("");
 const loading = ref(false);
 const nameEl = ref<HTMLInputElement | null>(null);
@@ -113,7 +114,6 @@ async function browse() {
   if (!p) return;
   let ok = false;
   if (props.mode === "open") ok = await actions.openFile(p);
-  else if (matrix) ok = await actions.importMatrix(p, docLang.value);
   else if (props.mode === "import") ok = await actions.importDbc(p, docLang.value);
   else if (props.mode === "saveas") ok = await actions.saveAs(p, true);
   else if (props.mode === "example") ok = await actions.newFromExample(store.example ?? "", p, true);
@@ -189,7 +189,7 @@ const fmtDate = (s: number) => new Date(s * 1000).toLocaleString("en-US", { date
             <label class="field">
               <span class="field-label">{{ t("Document language") }}</span>
               <select v-model="docLang">
-                <option v-for="[code, label] in DOC_LANGUAGES" :key="code" :value="code">{{ t(label) }}</option>
+                <option v-for="[code, label] in (matrix ? matrixLanguages : DOC_LANGUAGES)" :key="code" :value="code">{{ t(label) }}</option>
               </select>
             </label>
             <p class="field wide muted">{{ matrix ? t("The map is written next to the Excel file, with its name.") : t("The map is written next to the DBC file, with its name.") }}</p>
@@ -208,7 +208,7 @@ const fmtDate = (s: number) => new Date(s * 1000).toLocaleString("en-US", { date
             <label class="field">
               <span class="field-label">{{ t("Document language") }}</span>
               <select v-model="docLang">
-                <option v-for="[code, label] in DOC_LANGUAGES" :key="code" :value="code">{{ t(label) }}</option>
+                <option v-for="[code, label] in (matrix ? matrixLanguages : DOC_LANGUAGES)" :key="code" :value="code">{{ t(label) }}</option>
               </select>
             </label>
             <p v-if="!store.meta?.user.name" class="field wide muted">
@@ -220,7 +220,7 @@ const fmtDate = (s: number) => new Date(s * 1000).toLocaleString("en-US", { date
       </section>
     </div>
     <template #footer>
-      <span class="note">{{ mode === "import" && name.trim() ? importTarget : fullPath }}</span>
+      <span class="note">{{ importing && name.trim() ? importTarget : fullPath }}</span>
       <button v-if="canBrowse" :disabled="store.busy" :title="t('Choose with the system file dialog')" @click="browse">{{ t("Browse…") }}</button>
       <button @click="emit('close')">{{ t("Cancel") }}</button>
       <button class="primary" :disabled="!name.trim() || store.busy" @click="submit">{{ t(ACTION[mode]) }}</button>

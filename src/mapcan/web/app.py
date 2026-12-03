@@ -961,6 +961,13 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
         if fmt == "pdf" and template and template != DEFAULT_TEMPLATE_NAME:
             name = f"{stem}-{template}.pdf"
         disp = "attachment" if download or ext == ".zip" or fmt in ("xlsx", "xlsx-matrix") else "inline"
+        if fmt == "xlsx-matrix":
+            from urllib.parse import quote
+
+            return Response(data, media_type=media, headers={
+                "Content-Disposition": "attachment; filename*=UTF-8\x27\x27" + quote(name),
+                "Cache-Control": "no-store",
+            })
         return Response(data, media_type=media,
                         headers={"Content-Disposition": f'{disp}; filename="{name}"',
                                  "Cache-Control": "no-store"})
