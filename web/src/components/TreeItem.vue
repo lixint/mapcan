@@ -102,7 +102,7 @@ function click(e: MouseEvent) {
 <template>
   <li>
     <!-- A link to another device's frame has its own data-key: scrolling to the selected frame goes to the original -->
-    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file, two, folder: !!node.folder, "signal-dragging": draggingKey===node.key, "signal-drop-inside": dropKey===node.key && dropSide==="inside", "signal-drop-before": dropKey===node.key && dropSide==="before", "signal-drop-after": dropKey===node.key && dropSide==="after" }"
+    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file, two, folder: !!node.folder, 'signal-dragging': draggingKey===node.key, 'signal-drop-inside': dropKey===node.key && dropSide==='inside', 'signal-drop-before': dropKey===node.key && dropSide==='before', 'signal-drop-after': dropKey===node.key && dropSide==='after' }"
          :style="{ paddingLeft: depth * 14 + 6 + 'px' }"
          :data-key="node.key" :draggable="node.kind === 'signal' && !node.folder && !link && !renaming && !store.state?.readonly && !store.busy && store.tab === 'editor'" @click="click" @contextmenu.prevent.stop="emit('context', $event, node)" :title="linkTitle">
       <span class="twisty" :class="{ hidden: !node.children.length && !node.folder }" role="button" :aria-expanded="open"

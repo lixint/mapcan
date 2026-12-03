@@ -153,3 +153,44 @@ buses:
     assert "# Keep this signal annotation" in s.text
     assert s.undo() and s.text == original
     assert s.redo() and s.map.buses[0].devices[0].frames[0].name == "status"
+
+
+def test_relocate_signal_undo_and_redo(tmp_path):
+    p = tmp_path / "signal_move.yaml"
+    original = """mapcan: 2
+document:
+  title: Signal move
+  language: en
+buses:
+  - name: can0
+    protocol: can
+    bitrate: 250000
+    frames:
+      - name: msg1
+        id: 0x123
+        length: 8
+        signals:
+          - name: sg1
+            encoding: number
+            start_bit: 0
+            bit_length: 8
+            factor: 0.5
+      - name: msg2
+        id: 0x124
+        length: 8
+        signals: []
+"""
+    p.write_text(original, encoding="utf-8")
+    s = EditorSession(p)
+    assert s.map is not None
+    source = ["buses", 0, "frames", 0, "signals", 0]
+    dest = ["buses", 0, "frames", 1, "signals"]
+    assert s.apply([
+        {"op": "relocate_signal", "path": source, "destination": dest, "index": 0, "copy": False},
+        {"op": "set_layout", "path": [*dest, 0], "start_bit": 16, "bit_length": 8},
+    ])
+    assert s.map is not None
+    f1, f2 = s.map.buses[0].frames
+    assert not f1.signals and f2.signals[0].start_bit == 16 and f2.signals[0].factor == 0.5
+    assert s.undo() and s.text == original
+    assert s.redo() and s.map.buses[0].frames[1].signals[0].name == "sg1"

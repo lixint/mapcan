@@ -213,3 +213,42 @@ def test_relocate_batch_from_same_list():
     assert {f["name"] for f in bus["devices"][0]["frames"]} == {"a", "c"}
     with pytest.raises(OpError):
         _edit(source, [{"op": "relocate_frame", "path": [*bp, "frames", 0], "destination": ["buses", 1, "frames"]}])
+
+
+def test_relocate_signal_move_copy_and_order():
+    source = """buses:
+  - name: can0
+    frames:
+      - name: msg1
+        signals:
+          - name: sg1
+            encoding: number
+            start_bit: 0
+            bit_length: 8
+            # preserve scale annotation
+            factor: 0.5
+          - {name: sg2, encoding: number, byte: 1}
+      - name: msg2
+        signals:
+          - {name: sg3, encoding: number, byte: 2}
+"""
+    fp = ["buses", 0, "frames"]
+    p = [*fp, 0, "signals", 0]
+    dest = [*fp, 1, "signals"]
+    op = {"op": "relocate_signal", "path": p, "destination": dest, "index": 1, "copy": False}
+    moved = _edit(source, [op])
+    frames = make_yaml(moved).load(moved)["buses"][0]["frames"]
+    assert [s["name"] for s in frames[0]["signals"]] == ["sg2"]
+    assert [s["name"] for s in frames[1]["signals"]] == ["sg3", "sg1"]
+    assert frames[1]["signals"][1]["factor"] == 0.5
+    assert "# preserve scale annotation" in moved
+    copied = _edit(source, [{**op, "copy": True}, {"op": "set", "path": [*dest, 1, "name"], "value": "sg1_copy"}])
+    frames = make_yaml(copied).load(copied)["buses"][0]["frames"]
+    assert frames[0]["signals"][0]["name"] == "sg1"
+    assert frames[1]["signals"][1]["name"] == "sg1_copy"
+    reordered = _edit(source, [{**op, "destination": p[:-1], "index": 1}])
+    frames = make_yaml(reordered).load(reordered)["buses"][0]["frames"]
+    assert [s["name"] for s in frames[0]["signals"]] == ["sg2", "sg1"]
+    assert frames[0]["signals"][1]["start_bit"] == 0
+    with pytest.raises(OpError):
+        _edit(source, [{**op, "destination": ["buses", 1, "frames", 0, "signals"]}])

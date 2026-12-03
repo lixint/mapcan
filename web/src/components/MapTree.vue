@@ -234,6 +234,7 @@ async function commitTransfer(d:TransferDraft){
   }catch(e){toast(e instanceof Error?e.message:String(e));}
   finally{transferBusy.value=false;}
 }
+function submitTransfer(){if(transfer.value) void commitTransfer(transfer.value);}
 async function dropSignal(e:DragEvent){
   const s=drag.value, target=targetOf(e);
   if(!s) return;
@@ -336,7 +337,7 @@ watch(
             <p v-else-if="transferPreview.plan" class="muted">{{ t("No bit-layout conflict. The operation can be undone in one step.") }}</p>
           </div>
           <footer class="modal-foot"><span class="spacer"></span><button @click="closeTransfer" :disabled="transferBusy">{{ t("Cancel") }}</button>
-            <button class="primary" :disabled="!transferPreview.plan || transferBusy" @click="commitTransfer(transfer)">{{ t(transfer.copy?"Copy signal":"Move signal") }}</button>
+            <button class="primary" :disabled="!transferPreview.plan || transferBusy" @click="submitTransfer">{{ t(transfer.copy?"Copy signal":"Move signal") }}</button>
           </footer>
         </section>
       </div>

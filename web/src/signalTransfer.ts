@@ -49,7 +49,7 @@ export function transferContext(data: Data, source: Path, target: Path, frames: 
     if (from.type!=="raw" || to.type!=="raw" || srcFrame?.canopen || frame.canopen ||
         raw.index!=null || raw.subindex!=null || to.signals.some(s=>s.synthetic))
       fail(N_("Protocol-specific CANopen signals cannot be transferred automatically."));
-    if (signal.multiplexer || signal.mux!==null || (raw.flags ?? []).some((f:Data)=>f.multiplexer))
+    if (signal.multiplexer || signal.mux!==null || (signal.flags ?? []).some(f=>f.multiplexer) || (raw.flags ?? []).some((f:Data)=>f.multiplexer))
       fail(N_("Multiplexed signals and selectors require manual editing before transfer."));
     if (signal.bit_length>64)
       fail(N_("Automatic transfer currently supports signals up to 64 bits."));
@@ -66,6 +66,7 @@ function allowedLength(current:number, needed:number, fd:boolean, extend:boolean
 }
 function layout(c: ReturnType<typeof transferContext>, start:number, extend:boolean): number | null {
   if (!Number.isInteger(start) || start<0 || start>=Math.max(c.to.length, c.bus?.fd?64:8)*8) return null;
+  if (c.raw.charset && (start%8!==0 || c.signal.bit_length%8!==0 || c.signal.byte_order==="big_endian")) return null;
   const bits=occupiedBits(start,c.signal.bit_length,c.signal.byte_order==="big_endian");
   if (bits.some(b=>b<0)) return null;
   // A copy is always an additional signal; the source occupies its original bits too.
@@ -75,8 +76,9 @@ function layout(c: ReturnType<typeof transferContext>, start:number, extend:bool
 }
 export function firstFreeStart(c:ReturnType<typeof transferContext>, extend:boolean): number | null {
   const max=extend?Math.max(c.to.length,c.bus?.fd?64:8):c.to.length;
-  // Prefer byte-aligned placements, then any bit position. Motorola is LSB-based.
-  for (const step of [8,1]) for(let i=0;i<max*8;i+=step) if(layout(c,i,extend)!=null) return i;
+  // Use existing capacity first; only then consider a permitted DLC extension.
+  for (const step of [8,1]) for(let i=0;i<c.to.length*8;i+=step) if(layout(c,i,false)!=null) return i;
+  if(extend) for (const step of [8,1]) for(let i=0;i<max*8;i+=step) if(layout(c,i,true)!=null) return i;
   return null;
 }
 export function suggestedName(c:ReturnType<typeof transferContext>):string {
