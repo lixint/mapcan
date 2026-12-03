@@ -11,7 +11,7 @@
 #let doc = data.document
 #let th = theme-color
 
-#let font-main = ("PT Sans", "Libertinus Serif")
+#let font-main = ("PT Sans", "Libertinus Serif", "Noto Sans CJK SC", "Microsoft YaHei", "SimSun")
 
 #set document(title: doc.title, author: if doc.author != "" { doc.author } else { () })
 #set text(font: font-main, size: 9.5pt, lang: data.lang)

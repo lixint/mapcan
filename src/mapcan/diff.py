@@ -345,6 +345,13 @@ def changed_paths(diff: MapDiff, new: MapCan) -> dict[tuple, NodeStatus]:
 # --------------------------------------------------------------------------- changelog
 
 _T = {
+    "zh": {
+        "added": "新增", "removed": "删除", "changed": "修改", "renamed": "重命名",
+        "bus": "总线", "device": "节点", "frame": "报文", "signal": "信号",
+        "flag": "标志", "value": "数值", "bits": "位", "byte": "字节",
+        "added_n": "新增", "removed_n": "删除", "changed_n": "修改",
+        "none": "没有变更。", "breaking": "不兼容变更",
+    },
     "ru": {
         "added": "добавлен", "removed": "удалён", "changed": "изменён", "renamed": "переименован",
         "bus": "шина", "device": "устройство", "frame": "кадр", "signal": "сигнал",

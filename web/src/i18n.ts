@@ -1,15 +1,28 @@
-// The interface is in English only. Strings are written in English in the code; the English text is also
-// the key of the Russian translation in locale/ru.json (strings of the forms: in packages/forms), which tests
-// keep complete. t and N_ are those of the shared forms.
-
-import { N_ } from "@mapcan/forms";
+import { N_, setTranslationCatalog } from "@mapcan/forms";
+import formsZh from "../../packages/forms/src/locale/zh.json";
+import formsRu from "../../packages/forms/src/locale/ru.json";
+import webZh from "./locale/zh.json";
+import webRu from "./locale/ru.json";
 
 export { N_, t } from "@mapcan/forms";
 
-/** Document languages: chosen when creating a map and on export (the interface does not depend on them). */
-export const DOC_LANGUAGES: Array<[string, string]> = [["ru", N_("Russian")], ["en", N_("English")]];
+export type InterfaceLanguage = "zh" | "en" | "ru";
+export function interfaceLanguage(): InterfaceLanguage {
+  try {
+    const code = new URLSearchParams(window.location.search).get("ui_lang") ?? localStorage.getItem("mapcan-ui-language");
+    if (code === "en" || code === "ru" || code === "zh") return code;
+  } catch { /* use default */ }
+  const system = typeof navigator === "undefined" ? "en" : navigator.language.toLowerCase();
+  return system.startsWith("zh") ? "zh" : system.startsWith("ru") ? "ru" : "en";
+}
 
-/** Export languages: Russian, English and the map's language (any ISO 639-1 code) if it is another one. */
+export const uiLanguage = interfaceLanguage();
+setTranslationCatalog(uiLanguage === "zh" ? { ...formsZh, ...webZh } : uiLanguage === "ru" ? { ...formsRu, ...webRu } : {});
+if (typeof document !== "undefined") document.documentElement.lang = uiLanguage === "zh" ? "zh-CN" : uiLanguage;
+
+/** Document languages are independent of the interface language. */
+export const DOC_LANGUAGES: Array<[string, string]> = [["zh", "简体中文"], ["ru", N_("Russian")], ["en", N_("English")]];
+
 export function docLanguages(mapLang?: string | null): Array<[string, string]> {
   return mapLang && !DOC_LANGUAGES.some(([c]) => c === mapLang) ? [...DOC_LANGUAGES, [mapLang, mapLang]] : DOC_LANGUAGES;
 }

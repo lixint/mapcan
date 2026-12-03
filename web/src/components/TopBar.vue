@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "../api";
 import { actions, exportLang, lang, store, updatePopover, yamlLocal } from "../store";
-import { docLanguages, N_, t } from "../i18n";
+import { docLanguages, N_, t, uiLanguage, type InterfaceLanguage } from "../i18n";
 import { DOCS_URL, issueUrl, releaseUrl } from "../links";
 import { shortDir } from "../paths";
 import BrandMark from "./BrandMark.vue";
@@ -31,6 +31,14 @@ function setTheme(v: string) {
   applyTheme();
 }
 applyTheme();
+function changeInterfaceLanguage(code: InterfaceLanguage) {
+  if (code === uiLanguage) return;
+  if ((store.state?.dirty || yamlLocal.value) && !window.confirm(t("You have unsaved changes"))) return;
+  try { localStorage.setItem("mapcan-ui-language", code); } catch { /* storage unavailable */ }
+  const url = new URL(window.location.href);
+  url.searchParams.set("ui_lang", code);
+  window.location.assign(url.href);
+}
 const THEMES: Array<[string, string, string]> = [["auto", N_("System"), "auto"], ["light", N_("Light"), "sun"], ["dark", N_("Dark"), "moon"]];
 
 // Export: one row per format. Documents open in the preview (the PDF template is chosen there),
@@ -460,6 +468,13 @@ onBeforeUnmount(() => {
     <div v-if="hasMap" class="menu more">
       <button class="ib" :title="t('More')" :aria-label="t('More')" aria-haspopup="menu" @click.stop="toggle('more')"><Icon name="more" /></button>
       <div v-if="menu === 'more'" class="dropdown" @click="menu = null">
+        <div class="dd-title">{{ t("Language") }} / Language</div>
+        <button v-for="item in ([['zh', '简体中文'], ['en', 'English'], ['ru', 'Русский']] as const)"
+                :key="item[0]" class="dd-icon radio" :class="{ on: uiLanguage === item[0] }"
+                :disabled="!!store.state?.dirty || !!yamlLocal" @click.stop="changeInterfaceLanguage(item[0])">
+          {{ item[1] }}
+        </button>
+        <div class="dd-sep" />
         <button class="dd-icon" :disabled="!store.state?.can_undo || store.busy" @click="actions.undo"><Icon name="undo" />{{ t("Undo (Ctrl+Z)") }}</button>
         <button class="dd-icon" :disabled="!store.state?.can_redo || store.busy" @click="actions.redo"><Icon name="redo" />{{ t("Redo (Ctrl+Y)") }}</button>
         <button class="dd-icon" :disabled="store.busy" @click="actions.reload()"><Icon name="refresh" />{{ t("Refresh: reload the file from disk") }}</button>

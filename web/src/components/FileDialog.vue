@@ -6,7 +6,7 @@ import { actions, store, toast } from "../store";
 import type { FsEntry, FsList } from "../types";
 import Icon from "./Icon.vue";
 import Modal from "./Modal.vue";
-import { DOC_LANGUAGES, N_, t } from "../i18n";
+import { DOC_LANGUAGES, N_, t, uiLanguage } from "../i18n";
 import { hasNativeDialog, nativePick } from "../native";
 import { shortDir } from "../paths";
 
@@ -24,7 +24,7 @@ const dirInput = ref("");
 const name = ref("");
 const title = ref("");
 const template = ref("canopen");
-const docLang = ref("en");
+const docLang = ref(uiLanguage);
 const error = ref("");
 const loading = ref(false);
 const nameEl = ref<HTMLInputElement | null>(null);

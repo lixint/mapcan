@@ -1,6 +1,6 @@
 """Messages of the tool: CLI, map validation, the web editor and the app window.
 
-The interface is in English only. Messages are written in English in the code and wrapped in
+The interface defaults to English; MAPCAN_UI_LANG selects an optional translation. Messages are written in English in the code and wrapped in
 ``_()`` (or ``N_()`` for tables translated later); the English text is also the key of the Russian
 translation in :mod:`mapcan.locale.ru`, which tests keep complete.
 
@@ -10,10 +10,11 @@ The language of generated documents and code is a different thing: it comes from
 
 from __future__ import annotations
 
+import os
 import re
 
 # Languages with document labels (table headings etc.); other languages get the English ones
-DOC_LANGUAGES = ("ru", "en")
+DOC_LANGUAGES = ("ru", "en", "zh")
 LANGUAGE_CODE = re.compile(r"[a-z]{2}")
 
 
@@ -26,6 +27,15 @@ def normalize_language(value: str | None) -> str | None:
 
 def _(msg: str, /, **kw) -> str:
     """Interface message with its parameters filled in (str.format syntax)."""
+    lang = normalize_language(os.environ.get("MAPCAN_UI_LANG"))
+    if lang == "zh":
+        from .locale.zh import ZH
+
+        msg = ZH.get(msg, msg)
+    elif lang == "ru":
+        from .locale.ru import RU
+
+        msg = RU.get(msg, msg)
     return msg.format(**kw) if kw else msg
 
 
