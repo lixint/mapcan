@@ -26,7 +26,7 @@ def test_matrix_roundtrip(tmp_path):
     assert res.map is not None and not report.errors
     bus = res.map.buses[0]
     frame = bus.all_frames()[0]
-    assert frame.can_id == 0x123 and frame.receiver_names == ["NodeB"]
+    assert frame.can_id == 0x123 and not frame.receiver_names and not bus.devices
     assert frame.signals[0].initial == 0
     assert frame.signals[1].byte_order == "big_endian"
     out = export_matrix(res.map, tmp_path / "out.xlsx")
@@ -35,6 +35,7 @@ def test_matrix_roundtrip(tmp_path):
         sh = wb2["CAN0"]
         assert tuple(c.value for c in sh[1]) == HEADERS
         assert sh["C2"].value == "0x123"
+        assert sh["D2"].value is None
         assert sh["K4"].value == 23
         assert sh["J4"].value == "Motorola"
     finally:
@@ -54,3 +55,35 @@ def test_matrix_rejects_wrong_header(tmp_path):
     wb.save(path)
     with pytest.raises(ValueError, match="No communication matrix"):
         import_matrix(path)
+
+
+def test_pgn_derived_from_id_not_column_d(tmp_path):
+    path = tmp_path / "pgn.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "CAN0"
+    ws.append(HEADERS)
+    # PDU1: destination 0x42, source 0x17, PGN low byte must be zero.
+    ws.append(["PDU1", "Normal", "0x18EA4217", "0xFFFF", "Cycle", 20, 8])
+    # PDU2: PS belongs to PGN; same source address, no destination.
+    ws.append(["PDU2", "Normal", "0x18F12317", "NodeA to NodeB", "Cycle", 20, 8])
+    # EDP/DP bits are part of the 18-bit PGN.
+    ws.append(["Page", "Normal", "0x19F23417", None, "Cycle", 20, 8])
+    wb.save(path)
+    source, _ = import_matrix(path)
+    res, report = validate_text(source)
+    assert res.map is not None and not report.errors
+    bus = res.map.buses[0]
+    assert bus.protocol == "j1939"
+    assert len(bus.devices) == 1 and bus.devices[0].address == 0x17
+    f1, f2, f3 = bus.devices[0].frames
+    assert (f1.can_id, f1.pgn, f1.priority, f1.destination) == (0x18EA4217, 0xEA00, 6, 0x42)
+    assert (f2.can_id, f2.pgn, f2.priority, f2.destination) == (0x18F12317, 0xF123, 6, None)
+    assert (f3.can_id, f3.pgn) == (0x19F23417, 0x1F234)
+    assert all(not f.receiver_names for f in (f1, f2, f3))
+    out = export_matrix(res.map, tmp_path / "pgn-out.xlsx")
+    exported = load_workbook(out, data_only=True)
+    try:
+        assert [exported["CAN0"].cell(i, 4).value for i in (2, 3, 4)] == ["0xEA00", "0xF123", "0x1F234"]
+    finally:
+        exported.close()

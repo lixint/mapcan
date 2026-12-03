@@ -17,6 +17,7 @@ from ruamel.yaml import YAML
 
 from .. import bits
 from ..model import MapCan, enum_entries, text
+from ..protocols import j1939_decode
 from ..validate import validate_text
 
 HEADERS = (
@@ -234,7 +235,7 @@ def _read_signal(row, used, where, warnings, motorola):
 
 def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                   motorola: str = "msb") -> tuple[str, list[str]]:
-    """Read one bus per sheet; D uses a route or a numeric PGN. Explicit CAN IDs are authoritative."""
+    """Read one bus per sheet. Ignore D; derive J1939 fields from extended IDs in C."""
     if motorola not in ("msb", "lsb"):
         raise ValueError("Motorola convention must be msb or lsb")
     path = Path(path)
@@ -252,19 +253,12 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                 raise ValueError(f"{ws.title}: expected the 31-column A:AE matrix header")
             bus = {"name": _name(ws.title, bus_names, "CAN"), "title": ws.title, "protocol": "can",
                    "devices": [], "frames": []}
-            devices, device_names, frame_names, frame_ids = {}, set(), set(), set()
+            frame_names, frame_ids = set(), set()
             current, signal_names = None, set()
-
-            def device(label):
-                if label not in devices:
-                    name = _name(label, device_names, "ECU")
-                    devices[label] = {"name": name, "title": label, "frames": []}
-                    bus["devices"].append(devices[label])
-                return devices[label]
 
             for i, row in enumerate(rows, 2):
                 where = f"{ws.title}!{i}"
-                if not any(x not in (None, "") for x in row):
+                if not any(x not in (None, "") for col, x in enumerate(row) if col != 3):
                     continue
                 try:
                     if row[0] not in (None, ""):
@@ -292,23 +286,12 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                         meta = {k: row[j] for j, k in ((1, "message_type"), (4, "message_send_type"),
                                 (28, "fast_cycle"), (29, "repetitions"), (30, "delay"))
                                 if row[j] not in (None, "")}
-                        route = _string(row[3])
-                        owner = None
-                        if route:
-                            sides = re.split(r"\s+(?:to)\s+|\s*(?:→|->)\s*", route, maxsplit=1, flags=re.I)
-                            if len(sides) == 2 and sides[0].strip():
-                                owner = device(sides[0].strip())
-                                current["receivers"] = [device(x.strip())["name"] for x in
-                                                        re.split(r"[,，;；]+", sides[1]) if x.strip()]
-                            else:
-                                meta["pgn_or_route"] = route
-                                warnings.append(f"{where}: D column has no explicit route; preserved as Excel metadata")
                         if row[7] not in (None, "") and row[13] in (None, ""):
                             current["description"] = _string(row[7])
                         note = _comment(_string(row[27]), meta)
                         if note:
                             current["comment"] = note
-                        (owner["frames"] if owner else bus["frames"]).append(current)
+                        bus["frames"].append(current)
                         signal_names = set()
                     if row[7] not in (None, "") and (row[0] in (None, "") or row[13] not in (None, "")):
                         if current is None:
@@ -320,6 +303,38 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                 except (TypeError, ValueError, OverflowError) as e:
                     raise ValueError(f"{where}: {e}") from e
             if frame_ids:
+                # A sheet containing only extended frames is treated as J1939.
+                # Mixed and standard-ID sheets retain explicit CAN IDs, avoiding
+                # any forced J1939 interpretation of standard frames.
+                if all(f["extended"] for f in bus["frames"]):
+                    bus["protocol"] = "j1939"
+                    owners = {}
+                    external = []
+                    for frame in bus["frames"]:
+                        priority, pgn, sa, da = j1939_decode(frame["id"])
+                        frame["pgn"] = pgn
+                        frame["priority"] = priority
+                        if da is not None:
+                            frame["destination"] = da
+                        if sa <= 253:
+                            if sa not in owners:
+                                name = f"ECU_{sa:02X}"
+                                owners[sa] = {"name": name, "title": name, "address": sa, "frames": []}
+                            # Compute ID from the native J1939 fields; avoids stale
+                            # explicit IDs after edits to PGN, priority or address.
+                            del frame["id"]
+                            owners[sa]["frames"].append(frame)
+                        else:
+                            # Reserved/null source addresses cannot be normal nodes.
+                            # Keep the exact ID and still expose the derived PGN.
+                            external.append(frame)
+                            warnings.append(f"{ws.title}: {frame['name']} has reserved source address 0x{sa:02X}; kept explicit ID")
+                    bus["devices"] = list(owners.values())
+                    bus["frames"] = external
+                else:
+                    # Do not infer topology on ordinary CAN. Derive PGN on export
+                    # directly from each extended ID, never from stored D values.
+                    pass
                 buses.append(bus)
     finally:
         wb.close()
@@ -382,8 +397,8 @@ def export_matrix(cmap: MapCan, path: str | Path, lang: str | None = None,
         return text(value, lang, cmap.lang)
 
     for bus in cmap.buses:
-        if bus.protocol != "can":
-            raise ValueError("Only explicit-ID CAN/CAN FD buses are supported in this matrix version; protocol metadata would be lost")
+        if bus.protocol not in ("can", "j1939"):
+            raise ValueError("Only CAN/CAN FD and J1939 buses are supported in this matrix version")
         base = re.sub(r"[\[\]:*?/\\]", "_", bus.name)[:31] or "CAN"
         name = _name(base, used, "CAN")[:31]
         if name in wb.sheetnames:
@@ -399,13 +414,13 @@ def export_matrix(cmap: MapCan, path: str | Path, lang: str | None = None,
             if f.can_id is None or f.length is None:
                 raise ValueError(f"{f.name}: unresolved CAN ID or length")
             note, meta = _split_comment(tr(f.comment))
-            route = f"{f.sender_name} to {', '.join(f.receiver_names)}" if f.sender_name else meta.get("pgn_or_route")
+            pgn = _hex(j1939_decode(f.can_id)[1]) if f.extended else None
             send = ("CycleAndEvent" if f.cycle_ms and f.trigger == "event" else
                     "Cycle" if f.cycle_ms else "Event" if f.trigger == "event" else
                     "OnRequest" if f.trigger == "on_request" else None)
             values = [None] * 31
             values[:8] = [tr(f.title) or f.name, ("Extended" if f.extended and f.can_id <= 0x7FF else meta.get("message_type", "Normal")), _hex(f.can_id),
-                          route, send or meta.get("message_send_type"), f.cycle_ms, f.length,
+                          pgn, send or meta.get("message_send_type"), f.cycle_ms, f.length,
                           tr(f.description) or None]
             values[27:31] = [note or None, meta.get("fast_cycle"), meta.get("repetitions"), meta.get("delay")]
             _write_row(ws, row, values, "00B0F0")
