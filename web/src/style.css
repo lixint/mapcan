@@ -1086,3 +1086,8 @@ h2 .renamable.secondary { color: var(--muted); }
 .assignment-row small { display: block; color: var(--muted); }
 .assignment-list > p { padding: 10px; }
 .assignment-option { display: flex; gap: 8px; align-items: flex-start; }
+
+.tree-row.folder .tlabel { font-weight: 600; }
+.tree-row.folder .ticon.tx { color: var(--ok); }
+.tree-row.folder .ticon.rx { color: var(--warning); }
+.tree-row.folder .tsub { font-size: 11px; }

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 // Tree "document → history; bus → device → frame → signal → flag" with search by name, ID and description.
 import { computed, nextTick, ref, watch } from "vue";
-import { pathKey, type TreeNode } from "../model";
+import { treeSelectionChain, type TreeNode } from "../model";
 import { store, tree } from "../store";
 import TreeItem from "./TreeItem.vue";
 import { t } from "../i18n";
 
 const query = ref("");
-const expanded = ref(new Set<string>(["document", "buses/0"]));
+const expanded = ref(new Set<string>(["document", "buses/0", "buses/0/@frames", "buses/0/@devices"]));
 
 const q = computed(() => query.value.trim().toLowerCase());
 
@@ -37,25 +37,20 @@ function toggle(key: string) {
   expanded.value = s;
 }
 
-// Expand the ancestors of the selected node (going here from diagnostics, Diff etc.) and scroll to it.
+// Expand visual ancestors rather than the YAML ownership path.
 watch(
-  () => store.selected,
-  async (p) => {
-    // A link to a frame of another device is selected by the path of the original, but the tree stays as it is:
-    // the device the frame is described at does not open (its frames would appear all at once).
-    if (store.selectedVia || store.selectedSender) {
-      await nextTick();
-      document.querySelector(".tree-row.selected")?.scrollIntoView({ block: "nearest" });
-      return;
-    }
+  () => [store.selected, store.selectedVia, store.selectedSender] as const,
+  async ([p,via,sender]) => {
+    const chain = treeSelectionChain(tree.value,p,via,sender);
+    if (!chain.length) return;
     const s = new Set(expanded.value);
-    for (let n = 1; n < p.length; n++) s.add(pathKey(p.slice(0, n)));
+    chain.slice(0,-1).forEach(n=>s.add(n.key));
     expanded.value = s;
     await nextTick();
-    // A frame selected through a link: scroll to the link
     (document.querySelector(".tree-row.selected")
-      ?? document.querySelector(`.tree-row[data-key="${CSS.escape(pathKey(p))}"]`))?.scrollIntoView({ block: "nearest" });
+      ?? document.querySelector('.tree-row[data-key="'+CSS.escape(chain.at(-1)!.key)+'"]'))?.scrollIntoView({block:"nearest"});
   },
+  { immediate: true },
 );
 </script>
 

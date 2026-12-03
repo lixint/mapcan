@@ -16,112 +16,47 @@ const props = defineProps<{
   expanded: Set<string>;
   visible: Set<string> | null; // null: no filter
   query: string;
-  /** The frame is in a direction group of its device (the device's row draws the group's header). */
-  group?: DirGroup;
 }>();
 const emit = defineEmits<{ toggle: [key: string] }>();
 
-type DirGroup = "tx" | "rx";
-type Item =
-  | { key: string; header: DirGroup; count: number }
-  | { key: string; node: TreeNode; depth: number; group?: DirGroup };
-
 const DIR_TITLE: Record<string, string> = { tx: N_("TX — sent by the device"), rx: N_("RX — received by the device (command)") };
-
 const open = computed(() => props.query !== "" || props.expanded.has(props.node.key));
-const kids = computed(() =>
-  props.visible ? props.node.children.filter((c) => props.visible!.has(c.key)) : props.node.children,
-);
-const own = computed(() => worst(diagsByNode.value.get(props.node.key)));
-// The worst message of the nodes under the given keys (themselves and what is below them), or null: a message that
-// is hidden by a closed branch or a collapsed group is shown on the level above, so it is not lost
-function worstUnder(keys: string[], self = true): string | null {
-  let lvl: string | null = null;
-  for (const [k, ds] of diagsByNode.value) {
-    if (!keys.some((p) => (self && k === p) || k.startsWith(p + "/"))) continue;
+const kids = computed(() => props.visible ? props.node.children.filter(c=>props.visible!.has(c.key)) : props.node.children);
+const own = computed(() => props.node.folder ? null : worst(diagsByNode.value.get(pathKey(props.node.path))));
+const nested = computed(() => {
+  if (open.value && kids.value.length) return null;
+  const keys = new Set<string>();
+  const collect = (n: TreeNode) => {
+    if (!n.folder) keys.add(pathKey(n.path));
+    n.children.forEach(collect);
+  };
+  props.node.children.forEach(collect);
+  if (props.node.kind === "frame") keys.add(pathKey(props.node.path));
+  const paths = [...keys];
+  let level: Level | null = null;
+  for (const [k,ds] of diagsByNode.value) {
+    if (!keys.has(k) && !paths.some(p=>k.startsWith(p+"/"))) continue;
     const w = worst(ds);
     if (w === "error") return "error";
-    if (w === "warning") lvl = "warning";
+    if (w === "warning") level = "warning";
   }
-  return lvl;
-}
-const nested = computed(() => {
-  if (!(open.value && kids.value.length)) return worstUnder([props.node.key], false);
-  // An open device whose group is collapsed: the messages of the hidden frames
-  const hidden = framesOfGroups(collapsed.value);
-  return hidden.length ? worstUnder(hidden) : null;
+  return level;
 });
-const groupLevel = (g: DirGroup) => (collapsed.value.has(g) ? worstUnder(framesOfGroups(new Set([g]))) as Level | null : null);
-// The icon of the node's own message, or a paler one when the message is deeper in a closed branch
 const level = computed(() => (own.value ?? nested.value) as Level | null);
-
-// Frames of a device are in two groups, "Transmits" and "Receives": a header with a count and a collapse each.
-const collapsed = ref(new Set<DirGroup>());
-function groupsOfKids(): Map<string, DirGroup> {
-  const m = new Map<string, DirGroup>();
-  let cur: DirGroup | undefined;
-  for (const c of props.node.children) {
-    if (c.kind !== "frame") {
-      cur = undefined;
-      continue;
-    }
-    if (c.frameGroup) cur = c.frameGroup;
-    if (cur) m.set(c.key, cur);
-  }
-  return m;
-}
-function framesOfGroups(gs: Set<DirGroup>): string[] {
-  if (!gs.size) return [];
-  const groups = groupsOfKids();
-  return props.node.children.filter((c) => gs.has(groups.get(c.key) as DirGroup)).map((c) => c.key);
-}
-const items = computed<Item[]>(() => {
-  const groups = props.node.kind === "device" ? groupsOfKids() : new Map<string, DirGroup>();
-  const counts = new Map<DirGroup, number>();
-  for (const c of props.node.children) if (c.frameGroup) counts.set(c.frameGroup, c.groupCount ?? 0);
-  const out: Item[] = [];
-  const seen = new Set<DirGroup>();
-  for (const c of kids.value) {
-    const g = groups.get(c.key);
-    if (g && !seen.has(g)) {
-      seen.add(g);
-      out.push({ key: "group:" + g, header: g, count: counts.get(g) ?? 0 });
-    }
-    if (g && props.query === "" && collapsed.value.has(g)) continue;
-    out.push({ key: c.key, node: c, depth: props.depth + 1 + (g ? 1 : 0), group: g });
-  }
-  return out;
-});
-function toggleGroup(g: DirGroup) {
-  const s = new Set(collapsed.value);
-  if (s.has(g)) s.delete(g);
-  else s.add(g);
-  collapsed.value = s;
-}
-// Going to a frame in a collapsed group (from the Validation panel, a link) opens the group
-watch(() => store.selected, (p) => {
-  if (!collapsed.value.size) return;
-  const groups = groupsOfKids();
-  for (const c of props.node.children) {
-    const g = groups.get(c.key);
-    if (g && collapsed.value.has(g) && startsWith(p, c.path)
-      && (store.selectedVia ?? undefined) === c.receiver && (store.selectedSender ?? undefined) === c.sender) toggleGroup(g);
-  }
-});
 
 // Bus, device and frame have a second line: what is inside, instead of an identifier at the edge of the row
 const two = computed(() => ["bus", "device", "frame"].includes(props.node.kind));
 const ident = computed(() => (props.node.kind === "bus" ? props.node.ident : props.node.sub));
 
 // A frame selected through a link is highlighted only in the link, not at its sender (and the other way round)
-const selected = computed(() => samePath(store.selected, props.node.path)
+const selected = computed(() => !props.node.folder && samePath(store.selected, props.node.path)
   && (store.selectedVia ?? undefined) === props.node.receiver && (store.selectedSender ?? undefined) === props.node.sender);
 const link = computed(() => isLink(props.node));
 const linkTitle = computed(() => (props.node.from !== undefined
   ? t("Receives the frame from {sender}", { sender: props.node.from || t("outside the map") })
   : props.node.to !== undefined ? t("Sends the frame described at its receiver {device}", { device: props.node.to })
     : undefined));
-const onPath = computed(() => !selected.value && startsWith(store.selected, props.node.path));
+const onPath = computed(() => !props.node.folder && !link.value && !selected.value && startsWith(store.selected, props.node.path));
 const match = computed(() => props.query !== "" && props.node.search.includes(props.query));
 
 // The tree shows titles for people, not identifiers: a double click edits what is visible.
@@ -134,12 +69,12 @@ const title = computed(() => txt(nodeData.value?.title, lang.value));
 // No title yet: the edit field opens with the identifier the tree shows now
 const partValue = (p: Part) => (p === "title" ? title.value || nodeData.value?.name || "" : nodeData.value?.[p] ?? "");
 function startRename(field: Part) {
-  if (!link.value && canRename(props.node.path)) renaming.value = field;
+  if (!props.node.folder && !link.value && canRename(props.node.path)) renaming.value = field;
 }
 
 // A new bus or device: open the title for editing right away (it is required and filled in by default)
 watch(() => store.renameRequest, (p) => {
-  if (p && !link.value && samePath(p, props.node.path)) {
+  if (p && !props.node.folder && !link.value && samePath(p, props.node.path)) {
     store.renameRequest = null;
     startRename("title");
   }
@@ -151,6 +86,7 @@ const browsed = computed(() => props.node.kind === "frame" || props.node.kind ==
 
 function click(e: MouseEvent) {
   if (e.detail > 1) return;                  // the second click of a double click (renaming)
+  if (props.node.folder) { emit("toggle",props.node.key); return; }
   const again = selected.value;
   actions.select(props.node.path, props.node.receiver ?? null, props.node.sender ?? null);
   if (!props.node.children.length) return;
@@ -161,16 +97,16 @@ function click(e: MouseEvent) {
 </script>
 
 <template>
-  <li :class="group ? 'grp-' + group : undefined" :style="group ? { '--rule': (depth - 1) * 14 + 11 + 'px' } : undefined">
+  <li>
     <!-- A link to another device's frame has its own data-key: scrolling to the selected frame goes to the original -->
-    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file, two }"
+    <div class="tree-row" :class="{ selected, 'on-path': onPath, match, link, included: !!node.file, two, folder: !!node.folder }"
          :style="{ paddingLeft: depth * 14 + 6 + 'px' }"
-         :data-key="link ? node.key : pathKey(node.path)" @click="click" :title="linkTitle">
-      <span class="twisty" :class="{ hidden: !node.children.length }" role="button" :aria-expanded="open"
+         :data-key="node.key" @click="click" :title="linkTitle">
+      <span class="twisty" :class="{ hidden: !node.children.length && !node.folder }" role="button" :aria-expanded="open"
             :aria-label="open ? t('Collapse') : t('Expand')" @click.stop="emit('toggle', node.key)">
         <svg class="chev" :class="{ open }" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
       </span>
-      <TreeIcon :kind="node.kind" :dir="node.dir"
+      <TreeIcon :kind="node.folder ? 'folder' : node.kind" :dir="node.folder === 'tx' || node.folder === 'rx' ? node.folder : node.dir"
                 :hint="node.kind === 'frame' ? (node.dir ? t(DIR_TITLE[node.dir]) : t('broadcast')) : undefined" />
       <InlineRename v-if="renaming" :path="node.path" :field="renaming" :value="partValue(renaming)"
                     @done="renaming = null" />
@@ -192,21 +128,9 @@ function click(e: MouseEvent) {
         <title>{{ level }}</title><path :d="LEVEL_ICONS[level]" />
       </svg>
     </div>
-    <ul v-if="open && items.length">
-      <template v-for="it in items" :key="it.key">
-        <li v-if="'header' in it" class="tree-group" :class="it.header" :style="{ paddingLeft: (depth + 1) * 14 + 6 + 'px' }">
-          <button type="button" :aria-expanded="!collapsed.has(it.header)" @click="toggleGroup(it.header)">
-            <svg class="chev" :class="{ open: !collapsed.has(it.header) }" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
-            <svg class="dir" viewBox="0 0 16 16" aria-hidden="true"><path :d="it.header === 'tx' ? 'M3 8h10M9 4l4 4-4 4' : 'M13 8H3M7 4L3 8l4 4'" /></svg>
-            <span>{{ it.header === "rx" ? t("Receives") : t("Transmits") }}</span>
-            <span class="gcount">{{ it.count }}</span>
-            <svg v-if="groupLevel(it.header)" class="tbadge nested" :class="groupLevel(it.header)!" viewBox="0 0 16 16" role="img"
-                 :aria-label="groupLevel(it.header)!"><path :d="LEVEL_ICONS[groupLevel(it.header)!]" /></svg>
-          </button>
-        </li>
-        <TreeItem v-else :node="it.node" :depth="it.depth" :group="it.group" :expanded="expanded" :visible="visible"
-                  :query="query" @toggle="emit('toggle', $event)" />
-      </template>
+    <ul v-if="open && kids.length">
+      <TreeItem v-for="child in kids" :key="child.key" :node="child" :depth="depth+1"
+                :expanded="expanded" :visible="visible" :query="query" @toggle="emit('toggle',$event)" />
     </ul>
   </li>
 </template>

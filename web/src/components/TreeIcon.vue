@@ -24,6 +24,11 @@ defineProps<{ kind: string; dir?: string | null; hint?: string }>();
       <path d="M1.5 6.5h13M1.5 9.5h13" /><path d="M4.5 9.5v3M8 9.5v3M11.5 9.5v3" /><circle cx="4.5" cy="13" r=".6" />
       <circle cx="8" cy="13" r=".6" /><circle cx="11.5" cy="13" r=".6" />
     </template>
+    <template v-else-if="kind === 'folder'">
+      <path v-if="dir === 'tx'" d="M2 8h12M10 4l4 4-4 4" />
+      <path v-else-if="dir === 'rx'" d="M14 8H2M6 4L2 8l4 4" />
+      <path v-else d="M1.5 4h5l1.5 2h6.5v7h-13z" />
+    </template>
     <!-- device: a chip on a board -->
     <template v-else-if="kind === 'device'">
       <rect x="4" y="4" width="8" height="8" rx="1" /><rect x="6.3" y="6.3" width="3.4" height="3.4" rx=".4" />
