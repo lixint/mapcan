@@ -68,7 +68,7 @@ def _map_text(_: Callable[..., str], doc_lang: str, template: str, title: str, a
     status = "                description: " + _q(_("Status"))
 
     if template == "empty":
-        lines += ["  - name: bus1", bus1, "    bitrate: 500000", "    protocol: canopen",
+        lines += ["  - name: bus1", bus1, "    bitrate: 500000", "    protocol: can",
                   "    devices: []", ""]
     elif template == "canopen":
         lines += [

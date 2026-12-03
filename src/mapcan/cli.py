@@ -605,6 +605,8 @@ def import_matrix_cmd(
     motorola: str = typer.Option("msb", "--motorola"),
     sheet: list[str] = typer.Option([], "--sheet", help="Worksheet name (repeat to select multiple)."),
     all_sheets: bool = typer.Option(False, "--all-sheets", help="Import all compatible worksheets."),
+    auto_create_nodes: bool = typer.Option(False, "--auto-create-nodes", help="Group J1939 frames into source-address nodes."),
+    use_enum: bool = typer.Option(False, "--use-enum", help="Convert compatible value descriptions into enum signals."),
 ) -> None:
     _need("xlsx")
     from .i18n import normalize_language
@@ -620,7 +622,8 @@ def import_matrix_cmd(
         raise typer.BadParameter("Use --sheet or --all-sheets, not both.")
     selected = [s["name"] for s in inspect_sheets(path) if s["compatible"]] if all_sheets else sheet or None
     try:
-        source, warnings = import_matrix(path, title, doc_lang, motorola, sheets=selected)
+        source, warnings = import_matrix(path, title, doc_lang, motorola, sheets=selected,
+                                         auto_create_nodes=auto_create_nodes, use_enum=use_enum)
     except ValueError as exc:
         typer.secho(str(exc), fg=typer.colors.RED, err=True)
         raise typer.Exit(1) from exc

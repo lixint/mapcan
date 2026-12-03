@@ -49,7 +49,7 @@ export const api = {
     call<SessionResult & { warnings: string[] }>("POST", "/api/file/import_dbc", b),
   matrixSheets: (b: { source: string }) =>
     call<{ sheets: { name: string; compatible: boolean }[] }>("POST", "/api/file/matrix_sheets", b),
-  importMatrix: (b: { source: string; path?: string; language: string; force?: boolean; overwrite?: boolean; sheets: string[] }) =>
+  importMatrix: (b: { source: string; path?: string; language: string; force?: boolean; overwrite?: boolean; sheets: string[]; auto_create_nodes?: boolean; use_enum?: boolean }) =>
     call<SessionResult & { warnings: string[] }>("POST", "/api/file/import_matrix", b),
   saveAs: (path: string, overwrite = false) => call<SessionResult>("POST", "/api/file/save_as", { path, overwrite }),
   close: (force = false) => call<SessionResult>("POST", "/api/file/close", { force }),
