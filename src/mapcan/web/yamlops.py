@@ -838,6 +838,44 @@ def op_relocate_frame(doc, path: list, destination: list) -> None:
         target.ca.items[len(target) - 1] = comment
 
 
+def op_relocate_signal(doc, path: list, destination: list, index: int, copy: bool = False) -> None:
+    """Transfer a real signal YAML node, keeping its attributes and round-trip comments.
+
+    index is the final destination index, after removing the source for a move.
+    """
+    from copy import deepcopy
+
+    def signal_list(p):
+        return (isinstance(p, list) and p[:1] == ["buses"] and p[-1:] == ["signals"]
+                and ((len(p) == 5 and p[2] == "frames")
+                     or (len(p) == 7 and p[2] == "devices" and p[4] == "frames")))
+    if (not isinstance(path, list) or not signal_list(path[:-1]) or not signal_list(destination)
+            or path[:2] != destination[:2]):
+        raise OpError("Signal transfer requires signal lists on the same bus")
+    if type(index) is not int or type(copy) is not bool or type(path[-1]) is not int:
+        raise OpError("Invalid signal transfer index or mode")
+    source, last = _parent(doc, path)
+    if not isinstance(source, list) or not 0 <= last < len(source):
+        raise OpError("Signal transfer source is unavailable")
+    parent, key = _parent(doc, destination)
+    if not isinstance(parent, dict):
+        raise OpError("Signal transfer destination is unavailable")
+    if parent.get(key) is None:
+        op_set(doc, destination, [])
+    target = _get(doc, destination)
+    if not isinstance(target, list):
+        raise OpError("Signal transfer destination is not a list")
+    if not 0 <= index <= len(target) - int(source is target and not copy):
+        raise OpError("Signal transfer destination index is out of range")
+    if source is target and not copy and last == index:
+        return
+    comment = source.ca.items.get(last) if isinstance(source, CommentedSeq) else None
+    item = deepcopy(source[last]) if copy else source.pop(last)
+    target.insert(index, item)
+    if comment is not None and isinstance(target, CommentedSeq):
+        target.ca.items[index] = deepcopy(comment) if copy else comment
+
+
 def op_rename_key(doc, path: list, new_key: Any) -> None:
     """Rename a key of a mapping keeping its position (e.g. a number in a value table)."""
     parent, last = _parent(doc, path)
@@ -968,6 +1006,7 @@ OPS = {
     "insert": lambda d, o: op_insert(d, o["path"], o.get("value"), o.get("index")),
     "move": lambda d, o: op_move(d, o["path"], o["to"]),
     "relocate_frame": lambda d, o: op_relocate_frame(d, o["path"], o["destination"]),
+    "relocate_signal": lambda d, o: op_relocate_signal(d, o["path"], o["destination"], o["index"], o.get("copy", False)),
     "rename_key": lambda d, o: op_rename_key(d, o["path"], o["new_key"]),
     "set_layout": lambda d, o: op_set_layout(d, o["path"], o["start_bit"], o["bit_length"]),
 }

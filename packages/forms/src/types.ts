@@ -10,5 +10,6 @@ export type Op =
   | { op: "insert"; path: Path; value: unknown; index?: number }
   | { op: "move"; path: Path; to: number }
   | { op: "relocate_frame"; path: Path; destination: Path }
+  | { op: "relocate_signal"; path: Path; destination: Path; index: number; copy: boolean }
   | { op: "rename_key"; path: Path; new_key: string | number }
   | { op: "set_layout"; path: Path; start_bit: number; bit_length: number };

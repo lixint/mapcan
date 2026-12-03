@@ -307,7 +307,7 @@ class EditorSession:
         out: dict[str | None, list[dict]] = {}
         for o in ops:
             path = o.get("path")
-            if o.get("op") == "relocate_frame" and src is not None:
+            if o.get("op") in ("relocate_frame", "relocate_signal") and src is not None:
                 dest = o.get("destination")
                 if not isinstance(dest, list) or not isinstance(path, list):
                     raise OpError("Invalid frame relocation path")
