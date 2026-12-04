@@ -736,7 +736,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
                     return {"ok": True}
                 if path.is_file() and (s is None or s.path != path):
                     try:
-                        wsp.open(path)
+                        wsp.open(path, keep_open=True)
                     except (OSError, UnicodeDecodeError) as e:
                         raise AppError(400, "read",
                                        _("could not read {name}: {error}", name=path.name, error=e)) from e

@@ -3,6 +3,7 @@
 import { computed, nextTick, reactive } from "vue";
 import { api, ApiError, connectEvents } from "./api";
 import { t, uiLanguage } from "./i18n";
+import type { CopiedFrame } from "./frameClipboard";
 import { captureView, previousView, sameView, HISTORY_LIMIT, type ViewEntry } from "./viewHistory";
 import { buildTree, diagIndex, framePathOf, getAt, HISTORY_PATH, includedFile, isCanopen, localPath, nodeKind, ownerPath,
   pathKey, samePath, viewOf } from "./model";
@@ -34,6 +35,7 @@ export const store = reactive({
   example: null as string | null,              // the example whose copy the "example" dialog saves
   selected: ["document"] as Path,
   viewHistory: [] as ViewEntry[],
+  frameClipboard: [] as CopiedFrame[],
   tab: "editor" as "editor" | "yaml",
   busy: false,
   online: true,

@@ -652,5 +652,18 @@
   "Receivers to detach": "Отсоединяемые получатели",
   "Protocol interpretation changes": "Изменение интерпретации протокола",
   "Move existing frames without duplicating them. Keep receivers on the same bus only. One undo step.": "Переместить существующие кадры без дублирования. Сохранить связи приёма только на той же шине. Один шаг отмены.",
-  "Resolve all target bus CAN IDs before cross-bus assignment.": "Перед переносом разрешите все CAN ID целевой шины."
+  "Resolve all target bus CAN IDs before cross-bus assignment.": "Перед переносом разрешите все CAN ID целевой шины.",
+  "Frame {name} cannot be copied automatically.": "Кадр {name} нельзя скопировать автоматически.",
+  "Frame {name} references a value structure or unavailable table. Inline it before copying.": "Кадр {name} ссылается на структуру или недоступную таблицу. Сначала встроите её.",
+  "Select a target bus and copy frames first.": "Сначала скопируйте кадры и выберите целевую шину.",
+  "Frame {name} requires the same protocol and CAN FD mode on the target bus.": "Для кадра {name} требуются одинаковые протокол и режим CAN FD.",
+  "{n} frame(s) copied.": "Скопировано кадров: {n}.",
+  "Paste frames": "Вставить кадры",
+  "Copy {n} frame(s) to this bus without node associations?": "Скопировать {n} кадров на эту шину без связей с узлами?",
+  "{n} frame(s) pasted.": "Вставлено кадров: {n}.",
+  "Copy frame": "Копировать кадр",
+  "Copy frames": "Копировать кадры",
+  "Add receive frames": "Добавить принимаемые кадры",
+  "Select frames on this bus. Existing senders and receivers are kept.": "Выберите кадры этой шины. Существующие отправители и получатели сохраняются.",
+  "{n} receive relationship(s) added.": "Добавлено связей приёма: {n}."
 }

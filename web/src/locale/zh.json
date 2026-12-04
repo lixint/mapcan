@@ -652,5 +652,18 @@
   "Receivers to detach": "解除接收节点",
   "Protocol interpretation changes": "协议解析方式变化",
   "Move existing frames without duplicating them. Keep receivers on the same bus only. One undo step.": "移动已有报文，不重复创建。同总线保留接收关系，跨总线解除接收关系。一次撤销。",
-  "Resolve all target bus CAN IDs before cross-bus assignment.": "跨总线分配前请先修复目标总线中无法解析的 CAN ID。"
+  "Resolve all target bus CAN IDs before cross-bus assignment.": "跨总线分配前请先修复目标总线中无法解析的 CAN ID。",
+  "Frame {name} cannot be copied automatically.": "报文 {name} 暂不支持自动复制。",
+  "Frame {name} references a value structure or unavailable table. Inline it before copying.": "报文 {name} 引用了值结构或不可用的值表，请先转换为内联定义。",
+  "Select a target bus and copy frames first.": "请先复制报文并选择目标总线。",
+  "Frame {name} requires the same protocol and CAN FD mode on the target bus.": "报文 {name} 要求目标总线的协议及 CAN FD 模式一致。",
+  "{n} frame(s) copied.": "已复制 {n} 个报文。",
+  "Paste frames": "粘贴报文",
+  "Copy {n} frame(s) to this bus without node associations?": "将 {n} 个报文复制到本总线，不保留节点关联？",
+  "{n} frame(s) pasted.": "已粘贴 {n} 个报文。",
+  "Copy frame": "复制报文",
+  "Copy frames": "批量复制报文",
+  "Add receive frames": "添加接收报文",
+  "Select frames on this bus. Existing senders and receivers are kept.": "选择本总线的报文，保留已有发送和接收节点。",
+  "{n} receive relationship(s) added.": "已添加 {n} 个接收关联。"
 }

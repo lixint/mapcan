@@ -32,6 +32,7 @@ import { t } from "../i18n";
 import { protocolConversionOps, decodeJ1939, type BusProtocol } from "../protocolConversion";
 import { linkedFrameOps, physicalRange, encodeJ1939 } from "../linkedFrame";
 import { assignableFrame, planAssignment } from "../frameAssignment";
+import { copyFrames, pasteFrames, rxCandidates, addRxOps } from "../frameClipboard";
 import { planBatchFrames, type BatchFrameMode, type DetachMode } from "../frameDetach";
 
 
@@ -830,7 +831,61 @@ async function submitAssignment() {
     }
   } finally { assignmentBusy.value = false; }
 }
+
+function copySelectedFrames(paths:Path[]){
+  if(store.busy) return;
+  try{
+    store.frameClipboard=copyFrames(data.value,paths,resolvedFrames.value);
+    toast(t("{n} frame(s) copied.",{n:store.frameClipboard.length}),"info");
+  }catch(e){toast(e instanceof Error?e.message:String(e));}
+}
+async function pasteSelectedFrames(){
+  if(readonly.value||store.busy||kind.value!=="bus"||!store.frameClipboard.length) return;
+  const bp=[...path.value],version=store.state?.version,session=store.state?.session_id;
+  const clipboard=store.frameClipboard;
+  try{
+    const ops=pasteFrames(data.value,bp,clipboard,resolvedFrames.value);
+    const answer=await askUser(t("Paste frames"),t("Copy {n} frame(s) to this bus without node associations?",{n:ops.length}),
+      [{label:t("Cancel"),value:"cancel"},{label:t("Paste frames"),value:"ok",kind:"primary"}]);
+    if(answer!=="ok"||store.busy||readonly.value||store.state?.version!==version||store.state?.session_id!==session||!samePath(bp,path.value))return;
+    if(await actions.apply(ops)) toast(t("{n} frame(s) pasted.",{n:ops.length}),"info");
+  }catch(e){toast(e instanceof Error?e.message:String(e));}
+}
+const rxDialog=ref<{device:Path;version:number;session:number;selected:string[]}|null>(null);
+const rxQuery=ref("");
+const rxBusy=ref(false);
+const rxChoices=computed(()=>{
+  if(!rxDialog.value)return [];
+  return rxCandidates(data.value,rxDialog.value.device,resolvedFrames.value).map(f=>({path:f.path,key:pathKey(f.path),
+    name:f.name,label:displayName(getAt(data.value,f.path),lang.value),id:hex(f.can_id,f.extended?8:3),
+    sender:f.sender??t("outside the map")})).sort((a,b)=>a.id.localeCompare(b.id)||a.name.localeCompare(b.name));
+});
+const rxVisible=computed(()=>{const q=rxQuery.value.trim().toLowerCase();return rxChoices.value.filter(f=>[f.name,f.label,f.id,f.sender].join(" ").toLowerCase().includes(q));});
+function openRxDialog(){
+  const s=store.state;
+  if(!s||s.readonly||store.busy||kind.value!=="device")return;
+  rxQuery.value="";rxDialog.value={device:[...path.value],version:s.version,session:s.session_id,selected:[]};
+}
+function closeRxDialog(){if(!rxBusy.value)rxDialog.value=null;}
+function selectRxVisible(){if(rxDialog.value)rxDialog.value.selected=[...new Set([...rxDialog.value.selected,...rxVisible.value.map(f=>f.key)])];}
+async function submitRx(){
+  const d=rxDialog.value;
+  if(!d||rxBusy.value||store.busy||readonly.value||!d.selected.length)return;
+  if(d.version!==store.state?.version||d.session!==store.state?.session_id||!samePath(d.device,path.value)){
+    closeRxDialog();toast(t("The map changed. Please reopen frame reassignment."));return;
+  }
+  try{
+    const paths=d.selected.map(k=>rxChoices.value.find(f=>f.key===k)?.path);
+    if(paths.some(p=>!p))throw new Error(t("The frame selection is no longer valid."));
+    const ops=addRxOps(data.value,d.device,paths as Path[],resolvedFrames.value);
+    rxBusy.value=true;
+    if(await actions.apply(ops)){rxDialog.value=null;toast(t("{n} receive relationship(s) added.",{n:ops.length}),"info");}
+  }catch(e){toast(e instanceof Error?e.message:String(e));}
+  finally{rxBusy.value=false;}
+}
+
 function assignmentEscape(e: KeyboardEvent) {
+  if(e.key==="Escape"&&rxDialog.value){e.preventDefault();e.stopImmediatePropagation();closeRxDialog();return;}
   if (e.key === "Escape" && assignment.value) { e.preventDefault(); e.stopImmediatePropagation(); closeAssignment(); }
 }
 onMounted(() => window.addEventListener("keydown", assignmentEscape, true));
@@ -1179,6 +1234,7 @@ async function setSelector(e: Event) {
         </div>
       </div>
       <div class="ne-actions">
+        <button v-if="head.kind === 'frame' && rframe && assignableFrame(head.node,rframe)" class="small" :disabled="store.busy" @click="copySelectedFrames([head.path])">{{ t("Copy frame") }}</button>
         <button v-if="head.kind === 'frame' && !readonly && rframe && assignableFrame(head.node, rframe)" class="small" @click="openAssignment(true)">{{ t("Assign sending node") }}</button>
         <button v-if="headRef" class="icon" :title="t('Copy path {path}', { path: headRef })"
                 :aria-label="t('Copy path {path}', { path: headRef })" @click="copyRefPath(headRef)">
@@ -1361,6 +1417,7 @@ async function setSelector(e: Event) {
                   :title="sdoOn ? t('SDO frames of the device are added automatically while its dictionary has objects') : ''"
                   @click="toggleSdo">{{ sdoOn ? t("Disable SDO") : t("Enable SDO") }}</button>
           <button v-if="!readonly" class="small" @click="openAssignment(false)">+ {{ t("Add existing transmit frames") }}</button>
+          <button v-if="!readonly" class="small" @click="openRxDialog">+ {{ t("Add receive frames") }}</button>
           <button v-if="!readonly" class="small" @click="addFrame(path)">+ {{ t("Frame") }}</button>
         </span>
       </h3>
@@ -1421,11 +1478,13 @@ async function setSelector(e: Event) {
       <h3>
         {{ t("Frames") }} <span class="muted">{{ busFrames.length }}</span>
         <span class="card-actions">
+          <button v-if="!readonly" class="small" :disabled="!store.frameClipboard.length || store.busy" @click="pasteSelectedFrames">{{ t("Paste frames") }} ({{ store.frameClipboard.length }})</button>
           <button v-if="!readonly" class="small" @click="addFrame(path)">+ {{ t("Frame") }}</button>
         </span>
       </h3>
       <div v-if="!readonly && busFrames.length" class="batch-frame-toolbar">
         <span class="muted">{{ t("{n} frame(s) selected", {n:checkedBusFrames.length}) }}</span>
+        <button class="small" :disabled="!checkedBusFrames.length || store.busy" @click="copySelectedFrames(checkedBusFrames.map(f=>f.path))">{{ t("Copy frames") }}</button>
         <button class="small" :disabled="!batchDetachPreview.plan || store.busy || batchFrameBusy" @click="batchFrames('detach')">{{ t("Batch detach") }}</button>
         <button class="small danger" :disabled="!batchDeleteAllowed || store.busy || batchFrameBusy" @click="batchFrames('delete')">{{ t("Batch delete") }}</button>
         <button class="small" :disabled="!checkedBusFrames.length || store.busy || batchFrameBusy" @click="checkedFrameKeys=[]">{{ t("Clear selection") }}</button>
@@ -1624,6 +1683,30 @@ async function setSelector(e: Event) {
 
     </template>
     <Teleport to="body">
+      <div v-if="rxDialog" class="modal-backdrop" @click.self="closeRxDialog">
+        <section class="modal" role="dialog" aria-modal="true" :aria-label="t('Add receive frames')">
+          <header><h3>{{ t("Add receive frames") }}</h3><button class="icon" @click="closeRxDialog" :aria-label="t('Cancel')">×</button></header>
+          <div class="modal-body">
+            <p class="muted">{{ t("Select frames on this bus. Existing senders and receivers are kept.") }}</p>
+            <input v-model="rxQuery" type="search" :placeholder="t('Search frame, CAN ID or sender…')" />
+            <div class="assignment-tools">
+              <button @click="selectRxVisible" :disabled="rxBusy">{{ t("Select visible frames") }}</button>
+              <button @click="rxDialog.selected=[]" :disabled="rxBusy">{{ t("Clear selection") }}</button>
+            </div>
+            <div class="assignment-list">
+              <label v-for="f in rxVisible" :key="f.key" class="assignment-row">
+                <input v-model="rxDialog.selected" type="checkbox" :value="f.key" :disabled="rxBusy" />
+                <span><b>{{ f.label }}</b><small>{{ f.name }} · {{ f.sender }}</small></span><code>{{ f.id }}</code>
+              </label>
+              <p v-if="!rxVisible.length" class="muted">{{ t("No eligible frames.") }}</p>
+            </div>
+          </div>
+          <footer class="modal-foot"><span class="note">{{ t("{n} frame(s) selected",{n:rxDialog.selected.length}) }}</span>
+            <button @click="closeRxDialog" :disabled="rxBusy">{{ t("Cancel") }}</button>
+            <button class="primary" :disabled="!rxDialog.selected.length || rxBusy" @click="submitRx">{{ t("Add receive frames") }}</button>
+          </footer>
+        </section>
+      </div>
       <div v-if="assignment" class="modal-backdrop" @click.self="closeAssignment">
         <section class="modal" role="dialog" aria-modal="true" :aria-label="t('Assign sending node')">
           <header><h3>{{ assignment.single ? t("Assign sending node") : t("Add existing transmit frames") }}</h3>
