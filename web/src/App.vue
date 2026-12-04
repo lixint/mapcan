@@ -55,6 +55,14 @@ function keepMine() {
   <div class="app">
     <TopBar @preview="preview = $event" @diff="openDiff()" />
 
+    <div v-if="store.meta?.documents?.length" class="document-tabs" role="tablist">
+      <div v-for="doc in store.meta.documents" :key="doc.path" class="document-tab" :class="{active:store.state?.path===doc.path}">
+        <button role="tab" :aria-selected="store.state?.path===doc.path" :title="doc.path" :disabled="store.busy" @click="store.state?.path!==doc.path && actions.openFile(doc.path)">{{ doc.name }}<span v-if="doc.dirty"> *</span></button>
+        <button v-if="store.state?.path===doc.path" class="document-close" :disabled="store.busy" :title="t('Close map')" @click="actions.closeFile()">×</button>
+      </div>
+      <button :disabled="store.busy" :title="t('Open…')" @click="store.dialog='open'">+</button>
+    </div>
+
     <div v-if="store.fileChangedBanner && store.state" class="disk-banner">
       {{ t("{file} was modified on disk by another program.", { file: store.state.file }) }}
       <button @click="actions.reload(false)">{{ t("Reload from disk") }}</button>

@@ -103,6 +103,7 @@ class GhCreateBody(BaseModel):
 class OpenBody(BaseModel):
     path: str
     force: bool = False           # open even if there are unsaved edits
+    keep_open: bool = False
 
 
 class NewBody(BaseModel):
@@ -112,6 +113,7 @@ class NewBody(BaseModel):
     language: str = "en"          # document language of the new map
     force: bool = False
     overwrite: bool = False
+    keep_open: bool = False
 
 
 class ExampleBody(BaseModel):
@@ -119,6 +121,7 @@ class ExampleBody(BaseModel):
     path: str
     force: bool = False
     overwrite: bool = False
+    keep_open: bool = False
 
 
 class ImportBody(BaseModel):
@@ -127,6 +130,7 @@ class ImportBody(BaseModel):
     language: str = "en"          # document language of the new map
     force: bool = False
     overwrite: bool = False
+    keep_open: bool = False
 
 
 class MatrixImportBody(ImportBody):
@@ -272,6 +276,7 @@ class Workspace:
 
     def __init__(self, session: EditorSession | None, cwd: Path, readonly: bool, mode: str = "serve"):
         self.session = session
+        self.sessions = [session] if session is not None else []
         self.cwd = cwd
         self.readonly = readonly
         self.mode = mode
@@ -299,11 +304,34 @@ class Workspace:
         with contextlib.suppress(OSError):
             self.config.save()
 
-    def open(self, path: Path) -> EditorSession:
-        self.session = EditorSession(path, readonly=self.readonly)
+    def open(self, path: Path, keep_open: bool = False) -> EditorSession:
+        # One EditorSession per physical root file; preserve unsaved text and undo stacks.
+        previous = self.session
+        target = next((s for s in self.sessions if s.path.resolve() == path.resolve()), None)
+        if target is None:
+            target = EditorSession(path, readonly=self.readonly)
+            existing = next((s for s in self.sessions if s.path.resolve() == target.path.resolve()), None)
+            if existing is not None:
+                target = existing
+            else:
+                self.sessions.append(target)
+        if not keep_open and previous is not None and previous is not target:
+            self.sessions.remove(previous)
+        self.session = target
         self.generation += 1
-        self.remember(path)
-        return self.session
+        self.remember(target.path)
+        return target
+
+    def close(self) -> None:
+        if self.session is not None:
+            self.sessions.remove(self.session)
+        self.session = self.sessions[-1] if self.sessions else None
+        self.generation += 1
+
+    def is_open(self, path: Path) -> bool:
+        return any(s.path.resolve() == path.resolve() or path.resolve() in
+                   {p.path.resolve() for p in s.parts.values()} for s in self.sessions)
+
 
     def meta(self) -> dict:
         s = self.session
@@ -323,6 +351,7 @@ class Workspace:
             "open": s is not None,
             "file": str(s.path) if s else None,
             "session_id": self.generation,
+            "documents": [{"path": str(d.path), "name": d.path.name, "dirty": d.dirty} for d in self.sessions],
             # For a bug report: how mapcan runs (the app window or mapcan serve) and on what
             "mode": self.mode,
             "system": f"{platform.system()} {platform.release()}, Python {platform.python_version()}",
@@ -683,6 +712,8 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
 
     @app.post("/api/update/apply")
     async def update_apply() -> dict:
+        if any(s.dirty for s in wsp.sessions if s is not wsp.session):
+            raise AppError(409, "unsaved", "Save or close other modified documents before restarting.")
         if not can_apply or not updates.UPDATER.apply():
             raise AppError(409, "update-not-ready", _("the update is not downloaded yet"))
         # After the response is sent: the window closes, then the installer starts (see launcher.run)
@@ -748,25 +779,29 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
             path = wsp.resolve(body.path)
             if not path.is_file():
                 raise AppError(404, "not-found", _("file not found: {path}", path=path))
-            wsp.check_unsaved(body.force)
+            if not body.keep_open:
+                wsp.check_unsaved(body.force)
             try:
-                wsp.open(path)
+                wsp.open(path, body.keep_open)
             except (OSError, UnicodeDecodeError) as e:
                 raise AppError(400, "read",
                                _("could not read {name}: {error}", name=path.name, error=e)) from e
             return await session_changed()
 
     async def create_file(raw_path: str, force: bool, overwrite: bool, make_text: Callable[[Path], str],
-                          extra: dict[str, str] | None = None) -> dict:
+                          extra: dict[str, str] | None = None, *, keep_open: bool = False) -> dict:
         """Create a map and open it; ``extra`` are files next to it (path relative to the map → text)."""
         writable()
         async with lock:
             path = yaml_path(raw_path)
             others = {(path.parent / name).resolve(): text for name, text in (extra or {}).items()}
             for target in [path, *others]:
+                if wsp.is_open(target):
+                    raise AppError(409, "open-target", f"Close the open document before overwriting: {target}")
                 if target.exists() and not overwrite:
                     raise AppError(409, "exists", _("file already exists: {path}", path=target))
-            wsp.check_unsaved(force)
+            if not keep_open:
+                wsp.check_unsaved(force)
             try:
                 text = make_text(path)
             except ValueError as e:
@@ -779,14 +814,14 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
                 path.write_text(text, encoding="utf-8", newline="\n")
             except OSError as e:
                 raise AppError(400, "write", _("could not create {path}: {error}", path=path, error=e)) from e
-            wsp.open(path)
+            wsp.open(path, keep_open)
             return await session_changed()
 
     @app.post("/api/file/new")
     async def file_new(body: NewBody) -> dict:
         user = wsp.config.user
         return await create_file(body.path, body.force, body.overwrite, lambda path: new_map_text(
-            body.template, body.title or path.stem, user.name, user.github, lang=body.language))
+            body.template, body.title or path.stem, user.name, user.github, lang=body.language), keep_open=body.keep_open)
 
     @app.post("/api/file/example")
     async def file_example(body: ExampleBody) -> dict:
@@ -795,7 +830,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
         except ValueError as e:
             raise AppError(400, "template", str(e)) from e
         return await create_file(body.path, body.force, body.overwrite, lambda _path: example_text(body.name),
-                                 included)
+                                 included, keep_open=body.keep_open)
 
     @app.post("/api/file/import_dbc")
     async def file_import_dbc(body: ImportBody) -> dict:
@@ -815,7 +850,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
             return text
 
         result = await create_file(body.path or str(source.with_suffix(".yaml")), body.force, body.overwrite,
-                                   make_text)
+                                   make_text, keep_open=body.keep_open)
         return {**result, "warnings": warnings}
 
     @app.post("/api/file/matrix_sheets")
@@ -849,7 +884,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
             return text
 
         result = await create_file(body.path or str(source.with_suffix(".yaml")), body.force, body.overwrite,
-                                   make_text)
+                                   make_text, keep_open=body.keep_open)
         return {**result, "warnings": warnings}
 
     @app.post("/api/file/save_as")
@@ -858,6 +893,8 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
         async with lock:
             s = wsp.require()
             path = yaml_path(body.path)
+            if path != s.path and wsp.is_open(path):
+                raise AppError(409, "open-target", f"Close the open document before overwriting: {path}")
             try:
                 s.save_as(path, body.overwrite)
             except FileExistsError as e:
@@ -872,8 +909,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
     async def file_close(body: CloseBody) -> dict:
         async with lock:
             wsp.check_unsaved(body.force)
-            wsp.session = None
-            wsp.generation += 1
+            wsp.close()
             return await session_changed()
 
     # ---------------------------------------------------------------- state & edit

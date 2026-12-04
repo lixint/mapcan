@@ -1122,3 +1122,9 @@ table.list tr.frame-checked { background:var(--accent-soft); }
 .ib.view-back { display:inline-flex; align-items:center; justify-content:center; flex:none; width:auto; padding:0 6px; gap:5px; white-space:nowrap; }
 .view-back-label { font-size:12px; }
 @media (max-width: 1150px) { .ib.view-back { width:30px; padding:0; } .view-back-label { display:none; } }
+
+.document-tabs { display:flex; gap:2px; align-items:stretch; overflow-x:auto; flex:none; background:var(--panel); border-bottom:1px solid var(--line); padding:2px 6px 0; }
+.document-tab { display:flex; align-items:center; flex:none; border-bottom:2px solid transparent; }
+.document-tab.active { border-color:var(--accent); background:var(--hover); }
+.document-tab button { border:0; background:transparent; padding:4px 9px; white-space:nowrap; }
+.document-tab .document-close { padding:4px 6px; }

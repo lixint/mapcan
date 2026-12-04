@@ -144,6 +144,7 @@ export interface Meta {
   examples: { name: string; title: string }[];
   open: boolean;
   file: string | null;
+  documents?: {path:string;name:string;dirty:boolean}[];
   session_id: number;
   /** How mapcan runs: the app window or mapcan serve (for a bug report). */
   mode?: "app" | "serve";

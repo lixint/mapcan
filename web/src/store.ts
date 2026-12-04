@@ -136,6 +136,7 @@ function accept(s: State): void {
   const before = store.state;
   if (before && before.session_id !== s.session_id) store.viewHistory = [];
   store.state = s;
+  if(store.meta?.documents) store.meta.documents=store.meta.documents.map(d=>d.path===s.path?{...d,dirty:s.dirty}:d);
   // The included file of the YAML tab is gone (its device deleted, undo): the tab shows the map
   if (store.yamlFile !== null && !(s.parts && store.yamlFile in s.parts)) {
     store.yamlFile = null;
@@ -203,7 +204,7 @@ function acceptSession(r: SessionResult): void {
 /** An operation that changes the file; with unsaved edits it asks what to do with them. */
 async function switchFile(fn: (force: boolean) => Promise<SessionResult>, okText?: string): Promise<boolean> {
   // A draft typed in the YAML tab goes to the server first, so it counts as an unsaved edit
-  if (!(await actions.flushYaml())) return false;
+  if (store.busy || !(await actions.flushYaml())) return false;
   store.busy = true;
   try {
     try {
@@ -670,7 +671,7 @@ export function startEvents(): void {
       if (m.type === "hello" && m.app && store.meta && m.app !== store.meta.version) location.reload();
       else if (m.type === "file-changed") store.fileChangedBanner = true;
       else if (m.type === "open-request") void actions.openFile(m.path);
-      else if (m.type === "session" && m.session_id !== store.meta?.session_id) void actions.load();
+      else if (m.type === "session" && m.session_id !== store.meta?.session_id && !store.busy) void actions.load();
       else if (m.type === "state" && store.state &&
         (m.session_id !== store.state.session_id || m.version !== store.state.version)) void api.state().then(accept);
     },
@@ -707,6 +708,6 @@ export function installShortcuts(): void {
   });
   window.addEventListener("beforeunload", (e) => {
     // An edit not saved yet, or a YAML draft not applied yet
-    if (store.state?.dirty || yamlLocal.value) e.preventDefault();
+    if (store.state?.dirty || yamlLocal.value || store.meta?.documents?.some(d=>d.dirty)) e.preventDefault();
   });
 }

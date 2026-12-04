@@ -274,18 +274,20 @@ def run(path: Path | None = None, *, window: bool = True, readonly: bool = False
             wsp = app.state.workspace
 
             def on_closing() -> bool:
-                s = wsp.session
-                if quitting or s is None or not s.dirty:
+                if quitting:
                     return True
-                answer = _ask_save(_("“{name}” has unsaved changes.\n\nSave before closing?", name=s.path.name))
-                if answer is None:
-                    return False
-                if answer:
-                    try:
-                        s.save()
-                    except Exception as e:  # noqa: BLE001 — read-only file, changed outside etc.
-                        _message_box(_("Could not save {path}:\n{error}", path=s.path, error=e))
+                for s in list(wsp.sessions):
+                    if not s.dirty:
+                        continue
+                    answer = _ask_save(_("“{name}” has unsaved changes.\n\nSave before closing?", name=s.path.name))
+                    if answer is None:
                         return False
+                    if answer:
+                        try:
+                            s.save()
+                        except Exception as e:  # noqa: BLE001 — read-only file, changed outside etc.
+                            _message_box(_("Could not save {path}:\n{error}", path=s.path, error=e))
+                            return False
                 return True
 
             webview.settings["ALLOW_DOWNLOADS"] = True
