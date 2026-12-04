@@ -131,7 +131,7 @@ export function planAssignment(data: Data, bp: Path, selected: Path[], target: P
     const receivers = cross ? [] : [...new Set(rf.receivers)].filter(n=>n!==sender);
     if(cross) {
       transfers.push({name:f.name,from:sourceBus.name??pathKey(path.slice(0,2)),to:bus.name??pathKey(targetBus),receivers:[...new Set(rf.receivers)],protocolChanged});
-      if(bus.fd) set("brs",f.brs ?? sourceBus.brs ?? false);
+      if(bus.fd) set("brs",f.brs ?? sourceBus.brs ?? true);
     }
     if (receivers.length) set("receivers",receivers); else remove("receivers");
     if (j1939 && rf.extended) {

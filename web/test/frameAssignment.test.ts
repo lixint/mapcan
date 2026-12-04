@@ -90,3 +90,12 @@ describe("cross-bus protocol checks",()=>{
     expect(planAssignment(d,bp,[fp(0)],dp1,r).ops).toContainEqual({op:"set",path:[...fp(0),"pgn"],value:null});
   });
 });
+
+
+it("preserves effective BRS when moving across CAN FD buses",()=>{
+  const d={buses:[{protocol:"can",fd:true,frames:[{name:"a",id:0x180}]},
+    {protocol:"can",fd:true,brs:false,devices:[{name:"VCU"}]}]};
+  const target:Path=["buses",1,"devices",0];
+  expect(planAssignment(d,bp,[fp(0)],target,resolved([rf(0,0x180,false)])).ops)
+    .toContainEqual({op:"set",path:[...fp(0),"brs"],value:true});
+});
