@@ -638,5 +638,6 @@
   "Detach all node associations of {n} selected frame(s)? Frames and signals will be kept.": "解除所选 {n} 个报文的全部节点关联？报文及信号将保留。",
   "Permanently delete {n} selected frame(s) and their signals? The operation can be undone in one step.": "删除所选 {n} 个报文及其信号？本次操作可一次撤销。",
   "{n} frame(s) detached.": "已解除 {n} 个报文的节点关联。",
-  "{n} frame(s) deleted.": "已删除 {n} 个报文。"
+  "{n} frame(s) deleted.": "已删除 {n} 个报文。",
+  "Previous view": "上一视图"
 }

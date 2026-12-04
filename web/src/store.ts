@@ -1,8 +1,9 @@
 // Global state of the editor.
 
-import { computed, reactive } from "vue";
+import { computed, nextTick, reactive } from "vue";
 import { api, ApiError, connectEvents } from "./api";
 import { t, uiLanguage } from "./i18n";
+import { captureView, previousView, sameView, HISTORY_LIMIT, type ViewEntry } from "./viewHistory";
 import { buildTree, diagIndex, framePathOf, getAt, HISTORY_PATH, includedFile, isCanopen, localPath, nodeKind, ownerPath,
   pathKey, samePath, viewOf } from "./model";
 import type { Diagnostic, Meta, Op, Path, GitStatus, PdfTemplate, ResolvedFrame, SessionResult, State, UpdateInfo } from "./types";
@@ -32,6 +33,7 @@ export const store = reactive({
   dialog: null as DialogKind,
   example: null as string | null,              // the example whose copy the "example" dialog saves
   selected: ["document"] as Path,
+  viewHistory: [] as ViewEntry[],
   tab: "editor" as "editor" | "yaml",
   busy: false,
   online: true,
@@ -132,6 +134,7 @@ function accept(s: State): void {
   const y = store.yaml;
   if (y.draft !== null && y.draft === y.applied && s.version !== ownVersion) store.yaml = { draft: null, applied: null, diags: null };
   const before = store.state;
+  if (before && before.session_id !== s.session_id) store.viewHistory = [];
   store.state = s;
   // The included file of the YAML tab is gone (its device deleted, undo): the tab shows the map
   if (store.yamlFile !== null && !(s.parts && store.yamlFile in s.parts)) {
@@ -183,6 +186,7 @@ function acceptSession(r: SessionResult): void {
   store.meta = r.meta;
   store.fileChangedBanner = false;
   store.selected = ["document"];
+  store.viewHistory = [];
   store.selectedVia = null;
   store.selectedSender = null;
   store.muxView = {};
@@ -260,6 +264,17 @@ function pollUpdate(): void {
 /** Bumped when the chip's popover is to open by itself (the first time a new version is seen). */
 export const updatePopover = reactive({ open: false });
 
+// Navigation is editor-only; the YAML tab retains its own draft and file navigation.
+function currentView() {
+  return {path:store.selected,via:store.selectedVia,sender:store.selectedSender};
+}
+function contentScroll(): number {
+  return typeof document==="undefined"?0:document.querySelector(".content")?.scrollTop ?? 0;
+}
+let navigationSerial=0;
+export const previousEditorView = computed(() => store.state?.data && store.tab==="editor"
+  ? previousView(viewData.value,store.viewHistory,currentView(),resolvedFrames.value,pathKey) : null);
+
 export const actions = {
   load: async () => {
     try {
@@ -270,6 +285,7 @@ export const actions = {
         if (!t.pdf.some((x) => x.name === store.pdfTemplate)) store.pdfTemplate = t.default;
       }
       store.state = null;
+      store.viewHistory = [];
       if (store.meta.open) accept(await api.state());
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e));
@@ -491,11 +507,38 @@ export const actions = {
   /** via: the receiving device if the frame is selected through the link to it in the tree; sender: the sending
    * device if through the link under it (the frame is described at its receiver). */
   select: (p: Path, via: string | null = null, sender: string | null = null) => {
+    const before=currentView();
+    if (!sameView(before,{path:p,via,sender})) {
+      navigationSerial++;
+      if (store.state?.data && store.tab==="editor") {
+        const entry=captureView(viewData.value,before.path,before.via,before.sender,contentScroll());
+        if (entry) store.viewHistory=[...store.viewHistory,entry].slice(-HISTORY_LIMIT);
+      }
+    }
     store.selected = p;
     store.selectedVia = via;
     store.selectedSender = sender;
     // In the YAML tab a node of another file opens that file
     if (store.tab === "yaml" && store.state?.data && fileOf(p) !== store.yamlFile) void actions.openYaml(fileOf(p));
+  },
+  /** Go back to the last existing editor page without adding another history entry. */
+  previousView: async () => {
+    if(store.busy || store.tab!=="editor" || !store.state?.data) return;
+    const previous=previousEditorView.value;
+    if(!previous) return;
+    const serial=++navigationSerial,session=store.state.session_id;
+    const {view,index}=previous;
+    store.viewHistory=store.viewHistory.slice(0,index);
+    store.focusPath=null;
+    store.selected=[...view.path];
+    store.selectedVia=view.via;
+    store.selectedSender=view.sender;
+    await nextTick();
+    if(serial===navigationSerial && store.state?.session_id===session && store.tab==="editor" &&
+      sameView(currentView(),view) && typeof document!=="undefined"){
+      const content=document.querySelector(".content");
+      if(content) content.scrollTop=view.scroll;
+    }
   },
   refreshGit: async () => {
     if (!store.state || store.meta?.readonly) {

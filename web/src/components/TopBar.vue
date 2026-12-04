@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "../api";
-import { actions, exportLang, lang, store, updatePopover, yamlLocal } from "../store";
+import { actions, exportLang, lang, previousEditorView, store, updatePopover, yamlLocal } from "../store";
 import { docLanguages, N_, t, uiLanguage, type InterfaceLanguage } from "../i18n";
 import { DOCS_URL, issueUrl, releaseUrl } from "../links";
 import { shortDir } from "../paths";
@@ -217,6 +217,10 @@ onBeforeUnmount(() => {
     </div>
 
       <template v-if="hasMap">
+      <button v-if="store.tab === 'editor'" class="ib view-back" :disabled="!previousEditorView || store.busy"
+              :title="t('Previous view')" :aria-label="t('Previous view')" @click="actions.previousView">
+        <Icon name="back" /><span class="view-back-label">{{ t("Previous view") }}</span>
+      </button>
       <span class="vsep opt-hist" />
       <span class="ibgroup opt-hist">
         <button class="ib" :title="t('Undo (Ctrl+Z)')" :aria-label="t('Undo (Ctrl+Z)')" :disabled="!store.state?.can_undo || store.busy"
