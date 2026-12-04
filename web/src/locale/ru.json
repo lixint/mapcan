@@ -651,5 +651,6 @@
   "Frames will move between buses; their old receive relationships will be removed.": "Кадры будут перенесены между шинами; прежние связи приёма будут удалены.",
   "Receivers to detach": "Отсоединяемые получатели",
   "Protocol interpretation changes": "Изменение интерпретации протокола",
-  "Move existing frames without duplicating them. Keep receivers on the same bus only. One undo step.": "Переместить существующие кадры без дублирования. Сохранить связи приёма только на той же шине. Один шаг отмены."
+  "Move existing frames without duplicating them. Keep receivers on the same bus only. One undo step.": "Переместить существующие кадры без дублирования. Сохранить связи приёма только на той же шине. Один шаг отмены.",
+  "Resolve all target bus CAN IDs before cross-bus assignment.": "Перед переносом разрешите все CAN ID целевой шины."
 }

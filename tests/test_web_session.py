@@ -194,3 +194,51 @@ buses:
     assert not f1.signals and f2.signals[0].start_bit == 16 and f2.signals[0].factor == 0.5
     assert s.undo() and s.text == original
     assert s.redo() and s.map.buses[0].frames[1].signals[0].name == "sg1"
+
+
+def test_cross_bus_frame_assignment_undo_redo(tmp_path):
+    p = tmp_path / "cross_bus.yaml"
+    original = """mapcan: 2
+document:
+  title: Cross bus
+  language: en
+buses:
+  - name: can0
+    protocol: can
+    bitrate: 250000
+    devices:
+      - name: source
+        title: Source
+        frames:
+          - name: status
+            id: 0x123
+            length: 8
+            receivers: [listener]
+            signals:
+              - {name: speed, encoding: number, byte: 0, factor: 0.5}
+      - name: listener
+        title: Listener
+  - name: can1
+    protocol: can
+    bitrate: 500000
+    devices:
+      - name: target
+        title: Target
+"""
+    p.write_text(original, encoding="utf-8")
+    s = EditorSession(p)
+    assert s.map is not None
+    fp = ["buses", 0, "devices", 0, "frames", 0]
+    dest = ["buses", 1, "devices", 0, "frames"]
+    assert s.apply([
+        {"op": "set", "path": [*fp, "receivers"], "value": None},
+        {"op": "relocate_frame", "path": fp, "destination": dest},
+    ])
+    assert s.map is not None
+    a, b = s.map.buses
+    assert not a.devices[0].frames
+    f = b.devices[0].frames[0]
+    assert f.name == "status" and f.can_id == 0x123 and f.sender_name == "target"
+    assert f.receiver_names == [] and f.signals[0].factor == 0.5
+    assert s.undo() and s.text == original
+    assert s.redo() and s.map.buses[1].devices[0].frames[0].name == "status"

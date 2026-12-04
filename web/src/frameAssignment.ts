@@ -89,6 +89,8 @@ export function planAssignment(data: Data, bp: Path, selected: Path[], target: P
     if ((bus.devices ?? []).some((d: Data) => d.name !== sender && d.address === address))
       fail(N_("This J1939 source address is already used by another node."));
   }
+  if (records.some(r=>r.cross) && other.some(r=>r.can_id==null))
+    fail(N_("Resolve all target bus CAN IDs before cross-bus assignment."));
   const occupied = new Set(other.filter(r=>r.can_id!=null).map(r=>r.extended+":"+r.can_id));
   const ops: Op[] = [], moves: {op:"relocate_frame";path:Path;destination:Path}[] = [];
   const changes: AssignmentPlan["changes"] = [];

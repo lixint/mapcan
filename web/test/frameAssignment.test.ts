@@ -69,3 +69,24 @@ describe("cross-bus assignment",()=>{
     expect(planAssignment(d(),dest.slice(0,2),[fp(1)],dest,rs,true).transfers).toHaveLength(1);
   });
 });
+
+
+describe("cross-bus protocol checks",()=>{
+  const dp1:Path=["buses",1,"devices",0];
+  it("keeps explicit ID for CAN to CAN and blocks incompatible FD modes",()=>{
+    const d={buses:[{protocol:"can",fd:false,frames:[{name:"a",id:0x180}]},
+      {protocol:"can",fd:false,devices:[{name:"VCU"}]}]};
+    const r=resolved([rf(0,0x180,false)]);
+    expect(planAssignment(d,bp,[fp(0)],dp1,r).ops).toContainEqual({op:"set",path:[...fp(0),"id"],value:0x180});
+    d.buses[1].fd=true;
+    expect(()=>planAssignment(d,bp,[fp(0)],dp1,r)).toThrow();
+  });
+  it("uses target J1939 semantics and clears J1939 metadata when moving to CAN",()=>{
+    const d={buses:[{protocol:"can",frames:[f(0x18ffb0ef,"a")]},
+      {protocol:"j1939",devices:[{name:"VCU",address:0xef}]}]};
+    const r=resolved([rf(0,0x18ffb0ef)]);
+    expect(planAssignment(d,bp,[fp(0)],dp1,r).transfers[0].protocolChanged).toBe(true);
+    d.buses[0].protocol="j1939"; d.buses[1].protocol="can";
+    expect(planAssignment(d,bp,[fp(0)],dp1,r).ops).toContainEqual({op:"set",path:[...fp(0),"pgn"],value:null});
+  });
+});

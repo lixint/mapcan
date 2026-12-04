@@ -651,5 +651,6 @@
   "Frames will move between buses; their old receive relationships will be removed.": "以下报文将跨总线移动，原接收关系将解除。",
   "Receivers to detach": "解除接收节点",
   "Protocol interpretation changes": "协议解析方式变化",
-  "Move existing frames without duplicating them. Keep receivers on the same bus only. One undo step.": "移动已有报文，不重复创建。同总线保留接收关系，跨总线解除接收关系。一次撤销。"
+  "Move existing frames without duplicating them. Keep receivers on the same bus only. One undo step.": "移动已有报文，不重复创建。同总线保留接收关系，跨总线解除接收关系。一次撤销。",
+  "Resolve all target bus CAN IDs before cross-bus assignment.": "跨总线分配前请先修复目标总线中无法解析的 CAN ID。"
 }
