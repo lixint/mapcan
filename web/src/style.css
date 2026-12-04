@@ -1119,6 +1119,6 @@ table.list .frame-check input { width:16px; height:16px; margin:0; vertical-alig
 table.list tr.frame-checked { background:var(--accent-soft); }
 
 /* Page navigation is distinct from undo/redo and remains visible on narrow windows. */
-.ib.view-back { width:auto; padding:0 6px; gap:5px; white-space:nowrap; }
+.ib.view-back { display:inline-flex; align-items:center; justify-content:center; flex:none; width:auto; padding:0 6px; gap:5px; white-space:nowrap; }
 .view-back-label { font-size:12px; }
-@media (max-width: 1150px) { .view-back-label { display:none; } }
+@media (max-width: 1150px) { .ib.view-back { width:30px; padding:0; } .view-back-label { display:none; } }

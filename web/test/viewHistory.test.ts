@@ -32,6 +32,17 @@ describe("editor navigation history",()=>{
     expect(restoreRoute({...v,via:null,sender:"vcu"},rf).sender).toBe("vcu");
     expect(sameView(v,{...v,via:null})).toBe(false);
   });
+  it("does not fall back to an unrelated sibling when a named page was deleted",()=>{
+    const d=data(),entry=captureView(d,frame,null,null)!;
+    d.buses[0].devices[0].frames[0].name="different";
+    expect(resolveView(d,entry)).toBeNull();
+  });
+  it("distinguishes multiple visits to the same frame from different routes",()=>{
+    const d=data(),entry=captureView(d,frame,"bms",null,50)!;
+    const rf={sender:"vcu",receivers:["bms"]} as ResolvedFrame;
+    const result=previousView(d,[entry],{path:frame,via:null,sender:"vcu"},new Map([[pathKey(frame),rf]]),pathKey);
+    expect(result?.view).toEqual({path:frame,via:"bms",sender:null,scroll:50});
+  });
   it("skips duplicates and unavailable entries",()=>{
     const d=data(),history=[captureView(d,bus,null,null)!,captureView(d,signal,null,null)!];
     d.buses[0].devices[0].frames[0].signals=[];
