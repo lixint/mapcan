@@ -10,6 +10,7 @@ export interface AssignmentPlan {
   ops: Op[];
   changes: { name: string; from: number; to: number }[];
   inferredAddress: number | null;
+  transfers: {name:string;from:string;to:string;receivers:string[];protocolChanged:boolean}[];
 }
 function fail(message: string, args?: Record<string, string | number>): never { throw new Error(t(message, args)); }
 export function assignableFrame(f: Data, rf: ResolvedFrame): boolean {
@@ -34,10 +35,10 @@ export function assertFrameStructureCompatible(data: Data, frame: Data, owner: P
 }
 export function planAssignment(data: Data, bp: Path, selected: Path[], target: Path,
                                resolved: ReadonlyMap<string, ResolvedFrame>, rewriteSA = false): AssignmentPlan {
-  const bus = getAt(data, bp);
-  if (!bus || !selected.length || !samePath(target.slice(0,2),bp) ||
+  const targetBus=target.slice(0,2), bus=getAt(data,targetBus);
+  if (!getAt(data,bp) || !bus || !selected.length || target[0] !== "buses" ||
       (target.length !== 2 && (target.length !== 4 || target[2] !== "devices")))
-    fail(N_("Choose frames and a sender on the same bus."));
+    fail(N_("Choose frames and a valid target sender."));
   const dev = target.length === 4 ? getAt(data,target) : null;
   if (target.length === 4 && !dev?.name) fail(N_("The selected sender is unavailable."));
   const sender = dev?.name ?? null;
@@ -45,13 +46,31 @@ export function planAssignment(data: Data, bp: Path, selected: Path[], target: P
   if (chosen.size !== selected.length) fail(N_("Choose each frame only once."));
   const records = selected.map(path => {
     const f = getAt(data,path), rf = resolved.get(pathKey(path));
-    if (!samePath(path.slice(0,2),bp) || !rf || !assignableFrame(f,rf))
+    if (path[0]!=="buses" || !rf || !assignableFrame(f,rf))
       fail(N_("Frame {name} cannot be reassigned automatically."), {name:f?.name ?? pathKey(path)});
-    const owner = path.slice(0,-2);
+    const owner = path.slice(0,-2), sourceBus=getAt(data,path.slice(0,2));
+    const cross=!samePath(path.slice(0,2),targetBus);
+    const sourceProtocol=sourceBus?.protocol ?? "canopen", targetProtocol=bus.protocol ?? "canopen";
+    const protocolChanged=sourceProtocol!==targetProtocol;
+    if (cross) {
+      if (!sourceBus || (protocolChanged && ![sourceProtocol,targetProtocol].every(p=>p==="can"||p==="j1939")))
+        fail(N_("Cross-bus assignment between these protocols is not supported."));
+      if (!!sourceBus.fd!==!!bus.fd)
+        fail(N_("Source and target buses must both use Classical CAN or both use CAN FD."));
+      const limit=bus.fd?64:8;
+      const sourceTP=sourceProtocol==="j1939" && rf.extended && rf.length>limit;
+      const targetTP=targetProtocol==="j1939" && rf.extended && rf.length>limit;
+      if(sourceTP!==targetTP || (!targetTP && (bus.fd ? ![0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64].includes(rf.length) : rf.length>8)))
+        fail(N_("Frame {name} has an incompatible data length or transport mode on the target bus."),{name:f.name});
+      if(protocolChanged && targetProtocol==="j1939" && rf.extended && rf.signals.some(s=>s.byte_order==="big_endian"&&s.encoding!=="bytes"&&new Set(s.occupied.map(b=>Math.floor(b/8))).size>1))
+        fail(N_("Frame {name} contains Motorola signals incompatible with J1939."),{name:f.name});
+      if(protocolChanged && targetProtocol!=="j1939" && (f.signals??[]).some((s:Data)=>s.spn!=null))
+        fail(N_("Frame {name} has SPN definitions. Remove them explicitly before moving to a non-J1939 bus."),{name:f.name});
+    }
     assertFrameStructureCompatible(data,f,owner,target);
-    return {path,f,rf,owner};
+    return {path,f,rf,owner,cross,sourceBus,protocolChanged};
   });
-  const other = [...resolved.values()].filter(r => samePath(r.path.slice(0,2),bp) && !chosen.has(pathKey(r.path)));
+  const other = [...resolved.values()].filter(r => samePath(r.path.slice(0,2),targetBus) && !chosen.has(pathKey(r.path)));
   const j1939 = bus.protocol === "j1939";
   let address: number | null = dev?.address ?? null;
   let inferredAddress: number | null = null;
@@ -73,9 +92,20 @@ export function planAssignment(data: Data, bp: Path, selected: Path[], target: P
   const occupied = new Set(other.filter(r=>r.can_id!=null).map(r=>r.extended+":"+r.can_id));
   const ops: Op[] = [], moves: {op:"relocate_frame";path:Path;destination:Path}[] = [];
   const changes: AssignmentPlan["changes"] = [];
+  const transfers: AssignmentPlan["transfers"] = [];
+  // Include unresolved definitions too: names must be unique on the target bus.
+  const names=new Set<string>();
+  const collect=(list:Data[],parent:Path)=>list.forEach((f,i)=>{if(f?.name&&!chosen.has(pathKey([...parent,i]))) names.add(f.name);});
+  collect(bus.frames??[],[...targetBus,"frames"]);
+  (bus.devices??[]).forEach((d:Data,i:number)=>collect(d.frames??[],[...targetBus,"devices",i,"frames"]));
+  for(const r of records) if(samePath(r.owner,target)&&r.rf.sender===sender) {names.add(r.f.name);occupied.add(r.rf.extended+":"+r.rf.can_id);}
   if (inferredAddress != null) ops.push({op:"set",path:[...target,"address"],value:inferredAddress});
-  for (const {path,f,rf,owner} of records) {
-    if (samePath(owner,target) && rf.sender === sender) continue;
+  for (const {path,f,rf,owner,cross,sourceBus,protocolChanged} of records) {
+    if (samePath(owner,target) && rf.sender === sender) {
+      names.add(f.name); occupied.add(rf.extended+":"+rf.can_id); continue;
+    }
+    if (cross && names.has(f.name)) fail(N_("The target bus already has a frame named {name}."),{name:f.name});
+    names.add(f.name);
     let id = rf.can_id!;
     if (j1939 && rf.extended && sender && address != null) {
       const d = decodeJ1939(id);
@@ -89,19 +119,24 @@ export function planAssignment(data: Data, bp: Path, selected: Path[], target: P
     occupied.add(key);
     if (id !== rf.can_id) changes.push({name:f.name,from:rf.can_id!,to:id});
     const set = (k:string,value:unknown) => ops.push({op:"set",path:[...path,k],value});
-    const remove = (k:string) => { if (Object.prototype.hasOwnProperty.call(f,k)) ops.push({op:"remove",path:[...path,k]}); };
+    const remove = (k:string) => { if (Object.prototype.hasOwnProperty.call(f,k)) ops.push({op:"set",path:[...path,k],value:null}); };
     set("id",id); set("extended",rf.extended); set("length",rf.length);
     remove("sender"); remove("direction");
-    const receivers = [...new Set(rf.receivers)].filter(n=>n!==sender);
+    // A receiver name is local to its bus. Never silently bind a same-named node on another bus.
+    const receivers = cross ? [] : [...new Set(rf.receivers)].filter(n=>n!==sender);
+    if(cross) {
+      transfers.push({name:f.name,from:sourceBus.name??pathKey(path.slice(0,2)),to:bus.name??pathKey(targetBus),receivers:[...new Set(rf.receivers)],protocolChanged});
+      if(bus.fd) set("brs",f.brs ?? sourceBus.brs ?? false);
+    }
     if (receivers.length) set("receivers",receivers); else remove("receivers");
     if (j1939 && rf.extended) {
       const d=decodeJ1939(id);
       set("pgn",d.pgn); set("priority",d.priority);
       if (d.da != null) set("destination",d.da); else remove("destination");
-    }
+    } else if(cross && protocolChanged) { remove("pgn"); remove("priority"); remove("destination"); }
     if (!samePath(owner,target)) moves.push({op:"relocate_frame",path,destination:[...target,"frames"]});
   }
   moves.sort((a,b)=>pathKey(a.path.slice(0,-1)).localeCompare(pathKey(b.path.slice(0,-1))) ||
     Number(b.path.at(-1))-Number(a.path.at(-1)));
-  return {ops:[...ops,...moves],changes,inferredAddress};
+  return {ops:[...ops,...moves],changes,inferredAddress,transfers};
 }

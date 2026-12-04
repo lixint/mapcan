@@ -46,3 +46,26 @@ describe("existing frame assignment",()=>{
     expect(plan.changes).toEqual([]);
   });
 });
+
+
+describe("cross-bus assignment",()=>{
+  const dest:Path=["buses",1,"devices",0], f2:Path=["buses",1,"frames",0];
+  const d=()=>({buses:[{...map(0xef).buses[0],name:"can0"},{...map(0x23).buses[0],name:"can1",frames:[] as ReturnType<typeof f>[]}]});
+  it("moves to the other bus, clears old receivers even when names match, and rewrites SA only with permission",()=>{
+    expect(()=>planAssignment(d(),bp,[fp(0)],dest,rs)).toThrow();
+    const plan=planAssignment(d(),bp,[fp(0)],dest,rs,true);
+    expect(plan.changes).toEqual([{name:"a",from:0x18ffb0ef,to:0x18ffb023}]);
+    expect(plan.transfers).toEqual([{name:"a",from:"can0",to:"can1",receivers:["VCU","BMS"],protocolChanged:false}]);
+    expect(plan.ops).toContainEqual({op:"relocate_frame",path:fp(0),destination:[...dest,"frames"]});
+    expect(plan.ops.some(o=>o.op==="set"&&o.path.at(-1)==="receivers"&&Array.isArray(o.value))).toBe(false);
+  });
+  it("checks collisions on the destination, not the source bus",()=>{
+    const other={...rf(1,0x18ffb023),path:f2,name:"other"};
+    expect(()=>planAssignment(d(),bp,[fp(0)],dest,resolved([rf(0,0x18ffb0ef),other]),true)).toThrow();
+    const m=d();m.buses[1].frames.push(f(0x18ffb999,"a"));
+    expect(()=>planAssignment(m,bp,[fp(0)],dest,rs,true)).toThrow();
+  });
+  it("permits adding frames from another bus through a target node page",()=>{
+    expect(planAssignment(d(),dest.slice(0,2),[fp(1)],dest,rs,true).transfers).toHaveLength(1);
+  });
+});

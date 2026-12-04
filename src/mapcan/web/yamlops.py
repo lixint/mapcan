@@ -812,13 +812,13 @@ def op_move(doc, path: list, to: int) -> None:
 
 
 def op_relocate_frame(doc, path: list, destination: list) -> None:
-    """Move a frame within a bus, keeping its round-trip YAML node."""
+    """Move a frame between frame lists, keeping its round-trip YAML node."""
     def frame_list(p):
         return (isinstance(p, list) and p[:1] == ["buses"] and p[-1:] == ["frames"]
                 and (len(p) == 3 or (len(p) == 5 and p[2] == "devices")))
     if (not frame_list(path[:-1]) or not frame_list(destination)
-            or path[:2] != destination[:2] or path[:-1] == destination):
-        raise OpError("Frame relocation requires different frame lists on the same bus")
+            or path[:-1] == destination):
+        raise OpError("Frame relocation requires different frame lists")
     source, last = _parent(doc, path)
     if not isinstance(source, list) or not 0 <= int(last) < len(source):
         raise OpError("Frame relocation source is unavailable")

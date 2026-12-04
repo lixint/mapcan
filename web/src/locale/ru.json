@@ -555,7 +555,6 @@
   "Calculate minimum and maximum": "Вычислить минимум и максимум",
   "Full representable physical range; reserved and invalid codes are not excluded.": "Полный физический диапазон; зарезервированные и недействительные коды не исключаются.",
   "This J1939 source address is already used by another node.": "Этот адрес источника J1939 уже используется другим узлом.",
-  "Choose frames and a sender on the same bus.": "Выберите кадры и отправителя на той же шине.",
   "The selected sender is unavailable.": "Выбранный отправитель недоступен.",
   "Choose each frame only once.": "Выберите каждый кадр только один раз.",
   "Frame {name} cannot be reassigned automatically.": "Кадр {name} нельзя переназначить автоматически.",
@@ -639,5 +638,12 @@
   "Permanently delete {n} selected frame(s) and their signals? The operation can be undone in one step.": "Удалить {n} выбранных кадров и их сигналы? Операцию можно отменить одним шагом.",
   "{n} frame(s) detached.": "Отсоединено кадров: {n}.",
   "{n} frame(s) deleted.": "Удалено кадров: {n}.",
-  "Previous view": "Предыдущий вид"
+  "Previous view": "Предыдущий вид",
+  "Choose frames and a valid target sender.": "Выберите кадры и допустимого получателя назначения.",
+  "Cross-bus assignment between these protocols is not supported.": "Перенос между шинами этих протоколов не поддерживается.",
+  "Source and target buses must both use Classical CAN or both use CAN FD.": "Обе шины должны использовать классический CAN либо CAN FD.",
+  "Frame {name} has an incompatible data length or transport mode on the target bus.": "Длина или режим передачи кадра {name} несовместимы с целевой шиной.",
+  "Frame {name} contains Motorola signals incompatible with J1939.": "Кадр {name} содержит сигналы Motorola, несовместимые с J1939.",
+  "Frame {name} has SPN definitions. Remove them explicitly before moving to a non-J1939 bus.": "Кадр {name} содержит SPN. Удалите их явно перед переносом на шину не J1939.",
+  "The target bus already has a frame named {name}.": "На целевой шине уже есть кадр {name}."
 }

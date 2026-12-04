@@ -212,7 +212,7 @@ def test_relocate_batch_from_same_list():
     assert [f["name"] for f in bus["frames"]] == ["b"]
     assert {f["name"] for f in bus["devices"][0]["frames"]} == {"a", "c"}
     with pytest.raises(OpError):
-        _edit(source, [{"op": "relocate_frame", "path": [*bp, "frames", 0], "destination": ["buses", 1, "frames"]}])
+        _edit(source, [{"op": "relocate_frame", "path": [*bp, "frames", 0], "destination": ["buses", 0, "frames"]}])
 
 
 def test_relocate_signal_move_copy_and_order():
@@ -277,3 +277,28 @@ def test_batch_frame_detach_then_delete_keeps_unselected_frame():
     assert all("receivers" not in f for f in bus["frames"])
     deleted = _edit(detached, [{"op": "remove", "path": [*dest, i]} for i in (2, 1)])
     assert [f["name"] for f in make_yaml(deleted).load(deleted)["buses"][0]["frames"]] == ["keep"]
+
+
+def test_relocate_frame_between_buses():
+    source = """buses:
+  - name: can0
+    frames:
+      - name: msg
+        id: 0x123
+        signals:
+          - name: sg
+            encoding: number
+            byte: 0
+            # scale
+            factor: 0.5
+  - name: can1
+    devices:
+      - name: vcu
+"""
+    p = ["buses", 0, "frames", 0]
+    dest = ["buses", 1, "devices", 0, "frames"]
+    out = _edit(source, [{"op": "relocate_frame", "path": p, "destination": dest}])
+    buses = make_yaml(out).load(out)["buses"]
+    assert not buses[0]["frames"]
+    assert buses[1]["devices"][0]["frames"][0]["signals"][0]["factor"] == 0.5
+    assert "# scale" in out

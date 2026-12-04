@@ -555,7 +555,6 @@
   "Calculate minimum and maximum": "自动计算最小值和最大值",
   "Full representable physical range; reserved and invalid codes are not excluded.": "按完整可表示物理范围计算，不排除保留值和无效值。",
   "This J1939 source address is already used by another node.": "此 J1939 源地址已被其他节点使用。",
-  "Choose frames and a sender on the same bus.": "请选择同一总线上的报文和发送节点。",
   "The selected sender is unavailable.": "所选发送节点不可用。",
   "Choose each frame only once.": "每个报文只能选择一次。",
   "Frame {name} cannot be reassigned automatically.": "报文 {name} 无法自动重新分配。",
@@ -639,5 +638,12 @@
   "Permanently delete {n} selected frame(s) and their signals? The operation can be undone in one step.": "删除所选 {n} 个报文及其信号？本次操作可一次撤销。",
   "{n} frame(s) detached.": "已解除 {n} 个报文的节点关联。",
   "{n} frame(s) deleted.": "已删除 {n} 个报文。",
-  "Previous view": "上一视图"
+  "Previous view": "上一视图",
+  "Choose frames and a valid target sender.": "请选择报文及有效的目标发送节点。",
+  "Cross-bus assignment between these protocols is not supported.": "暂不支持这两种协议之间的跨总线分配。",
+  "Source and target buses must both use Classical CAN or both use CAN FD.": "源总线与目标总线必须同为经典 CAN 或同为 CAN FD。",
+  "Frame {name} has an incompatible data length or transport mode on the target bus.": "报文 {name} 的长度或传输模式与目标总线不兼容。",
+  "Frame {name} contains Motorola signals incompatible with J1939.": "报文 {name} 含有与 J1939 不兼容的 Motorola 信号。",
+  "Frame {name} has SPN definitions. Remove them explicitly before moving to a non-J1939 bus.": "报文 {name} 含有 SPN 定义，移至非 J1939 总线前请明确移除。",
+  "The target bus already has a frame named {name}.": "目标总线已存在名为 {name} 的报文。"
 }
