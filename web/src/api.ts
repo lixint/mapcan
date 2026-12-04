@@ -6,8 +6,12 @@ export class ApiError extends Error {
   }
 }
 
+let activeSession:number|null=null;
+export function setActiveSession(session:number|null){activeSession=session;}
+
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
   const init: RequestInit = { method, headers: {} };
+  if(activeSession!==null) (init.headers as Record<string,string>)["X-Mapcan-Session"]=String(activeSession);
   if (body instanceof FormData) {
     init.body = body;
   } else if (body !== undefined) {

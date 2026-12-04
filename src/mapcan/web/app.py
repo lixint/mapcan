@@ -923,51 +923,58 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
     async def get_state() -> dict:
         return state()
 
+    def require_active(request: Request) -> EditorSession:
+        # Check under the edit lock so a delayed request cannot edit a newly selected file.
+        expected = request.headers.get("x-mapcan-session")
+        if expected is not None and expected != str(wsp.generation):
+            raise AppError(409, "stale-session", "The active document changed. Reopen the operation.")
+        return wsp.require()
+
     @app.post("/api/ops")
-    async def post_ops(body: OpsBody) -> dict:
+    async def post_ops(request: Request, body: OpsBody) -> dict:
         async with lock:
-            wsp.require().apply(body.ops)
+            require_active(request).apply(body.ops)
             return await changed()
 
     @app.post("/api/device_file")
-    async def post_device_file(body: DeviceFileBody) -> dict:
+    async def post_device_file(request: Request, body: DeviceFileBody) -> dict:
         async with lock:
-            wsp.require().add_device_file(body.bus, body.device, body.file)
+            require_active(request).add_device_file(body.bus, body.device, body.file)
             return await changed()
 
     @app.post("/api/text")
-    async def post_text(body: TextBody) -> dict:
+    async def post_text(request: Request, body: TextBody) -> dict:
         async with lock:
-            await run_in_threadpool(wsp.require().set_text, body.text, body.live, body.file)
+            await run_in_threadpool(require_active(request).set_text, body.text, body.live, body.file)
             return await changed()
 
     @app.post("/api/check")
-    async def post_check(body: TextBody) -> dict:
-        s = wsp.require()
+    async def post_check(request: Request, body: TextBody) -> dict:
+        s = require_active(request)
         return {"diagnostics": await run_in_threadpool(s.check_text, body.text, body.file)}
 
     @app.post("/api/undo")
-    async def post_undo() -> dict:
+    async def post_undo(request: Request) -> dict:
         async with lock:
-            wsp.require().undo()
+            require_active(request).undo()
             return await changed()
 
     @app.post("/api/redo")
-    async def post_redo() -> dict:
+    async def post_redo(request: Request) -> dict:
         async with lock:
-            wsp.require().redo()
+            require_active(request).redo()
             return await changed()
 
     @app.post("/api/save")
-    async def post_save(body: SaveBody) -> dict:
+    async def post_save(request: Request, body: SaveBody) -> dict:
         async with lock:
-            wsp.require().save(body.force)
+            require_active(request).save(body.force)
             return await changed()
 
     @app.post("/api/reload")
-    async def post_reload() -> dict:
+    async def post_reload(request: Request) -> dict:
         async with lock:
-            wsp.require().reload()
+            require_active(request).reload()
             return await changed()
 
     # ---------------------------------------------------------------- export

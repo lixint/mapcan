@@ -676,3 +676,16 @@ def test_import_uses_new_name_and_preserves_existing_document(client, mapfile, t
     assert r.json()["state"]["file"] == "mapcan_2.yaml"
     assert len(r.json()["meta"]["documents"]) == 2
     assert mapfile.read_bytes() == previous
+
+
+def test_workspace_rejects_stale_edit_request(client, mapfile, tmp_path):
+    previous = client.get("/api/state").json()
+    other = tmp_path / "other.yaml"
+    shutil.copyfile(mapfile, other)
+    r = client.post("/api/file/open", json={"path": str(other), "keep_open": True})
+    assert r.status_code == 200
+    current = r.json()["state"]
+    stale = client.post("/api/ops", headers={"X-Mapcan-Session": str(previous["session_id"])},
+                        json={"ops": [{"op": "set", "path": ["document", "title"], "value": "Wrong document"}]})
+    assert stale.status_code == 409 and stale.json()["code"] == "stale-session"
+    assert client.get("/api/state").json()["text"] == current["text"]

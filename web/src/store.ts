@@ -1,7 +1,7 @@
 // Global state of the editor.
 
 import { computed, nextTick, reactive } from "vue";
-import { api, ApiError, connectEvents } from "./api";
+import { api, setActiveSession, ApiError, connectEvents } from "./api";
 import { t, uiLanguage } from "./i18n";
 import type { CopiedFrame } from "./frameClipboard";
 import { captureView, previousView, sameView, HISTORY_LIMIT, type ViewEntry } from "./viewHistory";
@@ -138,6 +138,7 @@ function accept(s: State): void {
   const before = store.state;
   if (before && before.session_id !== s.session_id) store.viewHistory = [];
   store.state = s;
+  setActiveSession(s.session_id);
   if(store.meta?.documents) store.meta.documents=store.meta.documents.map(d=>d.path===s.path?{...d,dirty:s.dirty}:d);
   // The included file of the YAML tab is gone (its device deleted, undo): the tab shows the map
   if (store.yamlFile !== null && !(s.parts && store.yamlFile in s.parts)) {
@@ -172,6 +173,7 @@ function accept(s: State): void {
 }
 
 async function run(fn: () => Promise<State>, okText?: string): Promise<boolean> {
+  if(store.busy) return false;
   store.busy = true;
   try {
     accept(await fn());
@@ -186,6 +188,7 @@ async function run(fn: () => Promise<State>, okText?: string): Promise<boolean> 
 }
 
 function acceptSession(r: SessionResult): void {
+  setActiveSession(r.state?.session_id??null);
   store.meta = r.meta;
   store.fileChangedBanner = false;
   store.selected = ["document"];
@@ -491,6 +494,7 @@ export const actions = {
     return run(api.reload, t("Reloaded from disk"));
   },
   save: async (force = false): Promise<void> => {
+    if (store.busy) return;
     if (!force && !(await actions.flushYaml())) return;
     store.busy = true;
     try {
