@@ -229,3 +229,97 @@ def test_export_timing_names_are_opt_in(tmp_path):
             book.close()
         assert [m.name for m in bus_database(result.map, bus, append_timing=enabled).messages] == names
     assert [f.name for f in bus.all_frames()] == original
+
+
+def _reorder_matrix(ws, order, duplicate_remark=False):
+    """Use synthetic rows rather than customer workbook contents."""
+    rows = list(ws.values)
+    ws.delete_rows(1, ws.max_row)
+    for i, row in enumerate(rows):
+        values = [row[j] if j is not None else ("Start Byte\n起始字节" if i == 0 else
+                  (row[10] // 8 if row[10] is not None else None)) for j in order]
+        if i == 0 and duplicate_remark:
+            values[order.index(27)] = HEADERS[26]
+        ws.append(values)
+
+
+def test_matrix_reordered_headers_and_diagnostics(tmp_path):
+    import pytest
+
+    path = tmp_path / "reordered.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "CAN0"
+    _make_matrix_sheet(ws, maximum=15)
+    _reorder_matrix(ws, [*range(7), 11, 7, 8, 9, 10, *range(12, 31)])
+    wb.save(path)
+    assert inspect_sheets(path)[0]["compatible"]
+    source, warnings = import_matrix(path)
+    result, report = validate_text(source)
+    assert not report.errors
+    assert result.map.buses[0].frames[0].signals[0].start_bit == 0
+    assert any("CAN0!S3" in w and "15" in w for w in warnings)
+    ws["L3"] = "bad"
+    wb.save(path)
+    with pytest.raises(ValueError, match=r"CAN0!L3"):
+        import_matrix(path)
+
+
+def test_matrix_start_byte_and_duplicate_value_description(tmp_path):
+    path = tmp_path / "variant.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "CAN2"
+    _make_matrix_sheet(ws)
+    ws["K3"] = 16
+    ws["AA3"] = "0: Off\n1: On"
+    ws["AB3"] = "second description retained"
+    _reorder_matrix(ws, [*range(10), None, *range(10,31)], duplicate_remark=True)
+    wb.save(path)
+    assert inspect_sheets(path)[0]["compatible"]
+    source, warnings = import_matrix(path)
+    res, report = validate_text(source)
+    assert not report.errors
+    signal = res.map.buses[0].frames[0].signals[0]
+    assert signal.start_bit == 16
+    assert "second description retained" in signal.comment and "value_description" in signal.comment
+    assert not any("起始字节" in w for w in warnings)
+    ws["K3"] = 1
+    wb.save(path)
+    _, warnings = import_matrix(path)
+    assert any("CAN2!K3" in w and "CAN2!L3" in w and "起始字节" in w for w in warnings)
+
+
+def test_matrix_duplicate_critical_header_and_missing_field_rejected(tmp_path):
+    import pytest
+
+    path = tmp_path / "bad-headers.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    _make_matrix_sheet(ws)
+    ws["AF1"] = HEADERS[2]
+    wb.save(path)
+    assert not inspect_sheets(path)[0]["compatible"]
+    with pytest.raises(ValueError, match=r"Sheet!AF1"):
+        import_matrix(path)
+    ws["AF1"] = None
+    ws["K1"] = None
+    wb.save(path)
+    assert not inspect_sheets(path)[0]["compatible"]
+    with pytest.raises(ValueError, match="缺少表头"):
+        import_matrix(path)
+
+
+def test_matrix_corrected_spelling_and_extra_unknown_column(tmp_path):
+    path = tmp_path / "aliases.xlsx"
+    wb = Workbook()
+    ws = wb.active
+    _make_matrix_sheet(ws)
+    ws["O1"] = "Data Type\n数据类型"
+    ws["AD1"] = "Msg Nr. Of Repetition\n报文快速发送的次数"
+    ws["AF1"] = "Custom column"
+    wb.save(path)
+    assert inspect_sheets(path)[0]["compatible"]
+    source, _ = import_matrix(path)
+    res, report = validate_text(source)
+    assert res.map is not None and not report.errors
