@@ -144,28 +144,84 @@ def _header(s) -> str:
     return re.sub(r"\s+", "", _string(s)).casefold()
 
 
-def inspect_sheets(path: str | Path) -> list[dict]:
-    """List all worksheets and whether their headers match the matrix."""
-    wb = load_workbook(path, read_only=True, data_only=True)
-    try:
-        return [{"name": ws.title, "compatible": tuple(map(_header, next(
-            ws.iter_rows(min_row=1, max_row=1, max_col=31, values_only=True), ()))) ==
-            tuple(map(_header, HEADERS))} for ws in wb.worksheets]
-    finally:
-        wb.close()
-
-
 class MatrixInputError(ValueError):
     """An error already annotated with its Excel source location."""
+
+
+# Map input columns to the canonical export order, without fuzzy matching.
+START_BYTE = "Start Byte\n起始字节"
+_HEADER_INDEX = {_header(h): i for i, h in enumerate(HEADERS)}
+_HEADER_INDEX[_header("Data Type\n数据类型")] = 14
+_HEADER_INDEX[_header("Msg Nr. Of Repetition\n报文快速发送的次数")] = 29
+
+
+def _column_map(header, sheet, zh):
+    """Canonical column -> physical column, plus optional Start Byte.
+
+    In the 32-column variant, the second Signal Value Description header
+    replaces Remark. Preserve that column as remarks, not as enum data.
+    """
+    found = {}
+    duplicates = []
+    start_byte = None
+    for col, cell in enumerate(header):
+        key = _header(cell)
+        if key == _header(START_BYTE):
+            if start_byte is not None:
+                raise MatrixInputError(f"{sheet}!{get_column_letter(col + 1)}1: " +
+                                       ("起始字节表头重复" if zh else "Duplicate Start Byte header"))
+            start_byte = col
+        elif key in _HEADER_INDEX:
+            canonical = _HEADER_INDEX[key]
+            if canonical in found:
+                duplicates.append((canonical, col))
+            else:
+                found[canonical] = col
+    if len(duplicates) == 1 and duplicates[0][0] == 26 and 27 not in found and start_byte is not None:
+        found[27] = duplicates.pop()[1]
+    if duplicates:
+        index, col = duplicates[0]
+        raise MatrixInputError(f"{sheet}!{get_column_letter(col + 1)}1: " +
+                               (f"重复表头：{HEADERS[index]!r}" if zh else f"Duplicate header: {HEADERS[index]!r}"))
+    if not found:
+        raise MatrixInputError(f"{sheet}!A1: " +
+                               ("工作表不符合通讯矩阵模板" if zh else "No communication matrix header"))
+    missing = [HEADERS[i].replace("\n", " / ") for i in range(len(HEADERS)) if i not in found]
+    if missing:
+        raise MatrixInputError(f"{sheet}!A1: " +
+                               (("缺少表头：" if zh else "Missing headers: ") + ", ".join(missing)))
+    return tuple(found[i] for i in range(len(HEADERS))), start_byte
+
+
+def _sheet_columns(ws, zh=False):
+    header = next(ws.iter_rows(min_row=1, max_row=1, values_only=True), ())
+    return _column_map(header, ws.title, zh)
+
+
+def inspect_sheets(path: str | Path) -> list[dict]:
+    """Use the same compatibility rules as import_matrix."""
+    wb = load_workbook(path, read_only=True, data_only=True)
+    try:
+        result = []
+        for ws in wb.worksheets:
+            try:
+                _sheet_columns(ws)
+                compatible = True
+            except MatrixInputError:
+                compatible = False
+            result.append({"name": ws.title, "compatible": compatible})
+        return result
+    finally:
+        wb.close()
 
 
 def _zh(lang):
     return lang == "zh" or os.environ.get("MAPCAN_UI_LANG", "").lower().startswith("zh")
 
 
-def _location(sheet, number, row, frame, zh):
+def _location(sheet, number, row, frame, zh, columns=None):
     def at(*cols):
-        cells = ", ".join(f"{get_column_letter(col + 1)}{number}" for col in cols)
+        cells = ", ".join(f"{get_column_letter((columns[col] if columns is not None else col) + 1)}{number}" for col in cols)
         location = f"{sheet}!{cells or number}"
         label = " / ".join(str(x) for x in (frame, row[7] if not row[0] or row[13] is not None else None) if x)
         fields = " / ".join(HEADERS[col].split("\n")[-1 if zh else 0] for col in cols)
@@ -201,7 +257,7 @@ def _native_message(d, locations, zh):
                 cols = tuple(i for i in (22, 23) if row[i] not in (None, "")) or (22, 23)
                 if d.code == "invalid-in-range":
                     msg = (f"无效值/错误值（{', '.join(str(row[i]) for i in cols)}）与正常物理范围 "
-                           f"{row[17]}～{row[18]} 重叠；请检查 R/S 列及 W/X 列的定义。"
+                           f"{row[17]}～{row[18]} 重叠；请检查上述单元格的定义。"
                            if zh else d.message)
                     return f"{loc(*cols, 17, 18)}: {msg} [{d.code}]"
                 if d.code == "invalid-overflow" and zh:
@@ -258,7 +314,7 @@ def _read_signal(row, used, loc, warnings, motorola, zh, use_enum):
                 meta["source_" + key] = value
                 warnings.append(f"{loc(index)}: " + (f"填写值 {value:g} 超出 {length} bit 可表示的物理范围 "
                                 f"{physical[0]:g}～{physical[1]:g}（精度={factor:g}，偏移量={offset:g}）。"
-                                f"请检查该单元格及 N/P/Q 列；原值保留在备注中。" if zh else
+                                f"请检查 {loc(13, 15, 16)} 的定义；原值保留在备注中。" if zh else
                                 f"{key}={value:g} outside representable range {physical[0]:g}..{physical[1]:g}; original retained in remarks"))
     if s.get("min", physical[0]) > s.get("max", physical[1]):
         raise MatrixInputError(f"{loc(17, 18)}: " + ("物理最小值大于最大值" if zh else "Minimum exceeds maximum"))
@@ -323,21 +379,18 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
         for ws in wb.worksheets:
             if ws.title not in sheets:
                 continue
-            rows = ws.iter_rows(max_col=31, values_only=True)
-            header = next(rows, ())
-            if not header or _header(header[0]) != _header(HEADERS[0]):
-                raise MatrixInputError(f"{ws.title}!A1: " + ("工作表不符合通讯矩阵模板" if zh else "No communication matrix header"))
-            if tuple(map(_header, header)) != tuple(map(_header, HEADERS)):
-                bad = next((n for n, (actual, expected) in enumerate(zip(header, HEADERS)) if _header(actual) != _header(expected)), 0)
-                raise MatrixInputError(f"{ws.title}!{get_column_letter(bad + 1)}1: " +
-                                       (f"表头不匹配，应为 {HEADERS[bad]!r}" if zh else f"Expected header {HEADERS[bad]!r}"))
+            columns, start_byte = _sheet_columns(ws, zh)
+            rows = ws.iter_rows(min_row=2, max_col=max(*columns, start_byte if start_byte is not None else 0) + 1,
+                                values_only=True)
+            header = HEADERS
             bus = {"name": _name(ws.title, bus_names, "CAN"), "title": ws.title, "protocol": "can",
                    "devices": [], "frames": []}
             frame_names, frame_ids = set(), set()
             current, signal_names = None, set()
 
-            for i, row in enumerate(rows, 2):
-                loc = _location(ws.title, i, row, _string(row[0]) or (current or {}).get("title"), zh)
+            for i, physical_row in enumerate(rows, 2):
+                row = tuple(physical_row[col] for col in columns)
+                loc = _location(ws.title, i, row, _string(row[0]) or (current or {}).get("title"), zh, columns)
                 where = loc()
                 if not any(x not in (None, "") for col, x in enumerate(row) if col != 3):
                     continue
@@ -379,6 +432,17 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                         if current is None:
                             raise MatrixInputError(f"{loc(7)}: " + ("信号行之前缺少报文行" if zh else "Signal precedes its message row"))
                         signal = _read_signal(row, signal_names, loc, warnings, motorola, zh, use_enum)
+                        if start_byte is not None and physical_row[start_byte] not in (None, ""):
+                            byte = physical_row[start_byte]
+                            where_byte = f"{ws.title}!{get_column_letter(start_byte + 1)}{i}"
+                            try:
+                                matches = _int(byte) == _int(row[10]) // 8
+                            except (TypeError, ValueError, OverflowError):
+                                matches = False
+                            if not matches:
+                                warnings.append(f"{where_byte}, {loc(10)}: " +
+                                                (f"起始字节 {byte!r} 与绝对起始位不一致，采用 Start Bit。"
+                                                 if zh else f"Start Byte {byte!r} disagrees with absolute Start Bit; Start Bit is used."))
                         origins[id(signal)] = (loc, row, True)
                         current["signals"].append(signal)
                     elif row[0] in (None, ""):
@@ -388,7 +452,7 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                 except (TypeError, ValueError, OverflowError) as e:
                     raise ValueError(f"{where}: {e}") from e
             if frame_ids:
-                origins[id(bus)] = (_location(ws.title, 1, (None,) * 31, ws.title, zh), header, False)
+                origins[id(bus)] = (_location(ws.title, 1, (None,) * 31, ws.title, zh, columns), header, False)
                 # A sheet containing only extended frames is treated as J1939.
                 # Mixed and standard-ID sheets retain explicit CAN IDs, avoiding
                 # any forced J1939 interpretation of standard frames.
@@ -427,7 +491,7 @@ def import_matrix(path: str | Path, title: str | None = None, lang: str = "zh",
                     pass
                 buses.append(bus)
             else:
-                raise MatrixInputError(f"{ws.title}!A2: " + ("未找到报文" if zh else "No messages found"))
+                raise MatrixInputError(f"{ws.title}!{get_column_letter(columns[0] + 1)}2: " + ("未找到报文" if zh else "No messages found"))
     finally:
         wb.close()
     if not buses:
