@@ -268,7 +268,7 @@ const fmtDate = (s: number) => new Date(s * 1000).toLocaleString("en-US", { date
                 </label>
               </div>
             </div>
-            <p class="field wide muted">{{ matrix ? t("The map is written next to the Excel file, with its name.") : t("The map is written next to the DBC file, with its name.") }}</p>
+            <p class="field wide muted">{{ t("Import creates a separate YAML next to the source file. If its name exists, a numbered name is used.") }}</p>
           </template>
           <template v-if="mode === 'new'">
             <label class="field">

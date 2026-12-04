@@ -34,8 +34,12 @@ export function copyFrames(data:Data, paths:Path[], resolved:ReadonlyMap<string,
 export function pasteFrames(data:Data,bp:Path,clipboard:readonly CopiedFrame[],resolved:ReadonlyMap<string,ResolvedFrame>):Op[]{
   const bus=getAt(data,bp);
   if(nodeKind(bp)!=="bus"||!bus||!clipboard.length) fail(N_("Select a target bus and copy frames first."));
-  const occupied=new Set([...resolved.values()].filter(r=>samePath(r.path.slice(0,2),bp)&&r.can_id!=null).map(r=>r.extended+":"+r.can_id));
-  const names=new Set([...(bus.frames??[]),...(bus.devices??[]).flatMap((d:Data)=>d.frames??[])].map(f=>f.name));
+  const existing=[...resolved.values()].filter(r=>samePath(r.path.slice(0,2),bp));
+  if(existing.some(r=>r.can_id==null)) fail(N_("Resolve all target bus CAN IDs before cross-bus assignment."));
+  const occupied=new Set(existing.map(r=>r.extended+":"+r.can_id));
+  const names=new Set([...(bus.frames??[]),...(bus.devices??[]).flatMap((d:Data)=>d.frames??[])].map(f=>f?.name));
+  const count=(bus.frames??[]).length+(bus.devices??[]).reduce((n:number,d:Data)=>n+(d?.frames??[]).length,0);
+  if(existing.length<count) fail(N_("Resolve all target bus CAN IDs before cross-bus assignment."));
   const ops:Op[]=[];
   for(const item of clipboard){
     const f=item.frame;

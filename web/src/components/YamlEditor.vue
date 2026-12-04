@@ -164,10 +164,12 @@ watch(text, (value) => {
     return;
   }
   const seq = ++checkSeq;
+  const session=store.state?.session_id, file=store.yamlFile;
   checkTimer = setTimeout(async () => {
     try {
-      const r = await api.check(value, store.yamlFile);
-      if (seq !== checkSeq) return;
+      if(store.busy||session!==store.state?.session_id||file!==store.yamlFile) return;
+      const r = await api.check(value, file);
+      if (seq !== checkSeq || store.busy || session!==store.state?.session_id || file!==store.yamlFile || store.yaml.draft!==value) return;
       if (store.yaml.draft === value) store.yaml.diags = r.diagnostics;
       if (!store.state?.readonly && !r.diagnostics.some((d) => d.code === "yaml")) await actions.setText(value, true);
     } catch {
@@ -176,7 +178,7 @@ watch(text, (value) => {
   }, 400);
 });
 
-onBeforeUnmount(() => clearTimeout(checkTimer));
+onBeforeUnmount(() => { clearTimeout(checkTimer); checkSeq++; });
 
 // Syntax errors of the draft are a line in the toolbar (the height does not change, the editor does not move).
 // Other messages are in the line gutter and in the Validation panel.

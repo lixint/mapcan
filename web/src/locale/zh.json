@@ -262,7 +262,6 @@
   "Stop receiving (remove from receivers)": "停止接收（从接收节点中移除）",
   "Surname": "姓氏",
   "The file, relative to the map. The map includes it, and Save writes both.": "相对于协议文件的路径。协议引用此文件，保存时会同时写入两者。",
-  "The map is written next to the DBC file, with its name.": "协议将以 DBC 的文件名写入其所在目录。",
   "This folder contains no DBC files or subfolders.": "此文件夹没有 DBC 文件或子文件夹。",
   "TX — sent by the device": "TX — 节点发送",
   "Values from table “{name}”": "来自数值表“{name}”的数值",
@@ -516,7 +515,6 @@
   "Excel matrix imported": "通讯矩阵已导入",
   "This folder contains no Excel files or subfolders.": "此文件夹没有 Excel 文件或子文件夹。",
   "matrix.xlsx or a full path": "matrix.xlsx 或完整路径",
-  "The map is written next to the Excel file, with its name.": "将在 Excel 文件所在目录生成同名 YAML 协议。",
   "Select at least one worksheet.": "请至少选择一个工作表。",
   "No worksheets match the communication matrix template.": "没有符合通讯矩阵模板的工作表。",
   "Select worksheets to import": "选择要导入的工作表",
@@ -665,5 +663,6 @@
   "Copy frames": "批量复制报文",
   "Add receive frames": "添加接收报文",
   "Select frames on this bus. Existing senders and receivers are kept.": "选择本总线的报文，保留已有发送和接收节点。",
-  "{n} receive relationship(s) added.": "已添加 {n} 个接收关联。"
+  "{n} receive relationship(s) added.": "已添加 {n} 个接收关联。",
+  "Import creates a separate YAML next to the source file. If its name exists, a numbered name is used.": "导入将在源文件旁生成独立 YAML，若同名文件已存在则自动添加序号。"
 }

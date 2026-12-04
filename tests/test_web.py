@@ -632,3 +632,47 @@ def test_meta_has_what_a_bug_report_needs(client, mapfile):
     assert meta["mode"] == "serve" and "Python" in meta["system"]
     with TestClient(create_app(EditorSession(mapfile), mode="app")) as c:
         assert c.get("/api/meta").json()["mode"] == "app"
+
+
+def test_workspace_retains_unsaved_documents_and_undo(client, mapfile, tmp_path):
+    other = tmp_path / "second.yaml"
+    shutil.copyfile(mapfile, other)
+    first = client.get("/api/state").json()
+    edit = {"op": "set", "path": ["document", "title"], "value": "First edited"}
+    changed = ops(client, edit)
+    assert changed["dirty"] and changed["can_undo"]
+    r = client.post("/api/file/open", json={"path": str(other), "keep_open": True})
+    assert r.status_code == 200, r.text
+    assert len(r.json()["meta"]["documents"]) == 2
+    assert not r.json()["state"]["dirty"]
+    ops(client, {"op": "set", "path": ["document", "title"], "value": "Second edited"})
+    r = client.post("/api/file/open", json={"path": str(mapfile), "keep_open": True})
+    assert r.status_code == 200
+    assert r.json()["state"]["text"] == changed["text"]
+    assert r.json()["state"]["can_undo"]
+    assert client.post("/api/undo").json()["text"] == first["text"]
+    r = client.post("/api/file/close", json={})
+    assert r.status_code == 200
+    assert len(r.json()["meta"]["documents"]) == 1
+    assert r.json()["state"]["dirty"]
+    assert "Second edited" in r.json()["state"]["text"]
+    assert client.post("/api/file/close", json={}).status_code == 409
+    assert client.post("/api/file/close", json={"force": True}).json()["state"] is None
+
+
+def test_import_uses_new_name_and_preserves_existing_document(client, mapfile, tmp_path):
+    from openpyxl import Workbook
+    from mapcan.matrix import HEADERS
+
+    source = mapfile.with_suffix(".xlsx")
+    wb = Workbook()
+    wb.active.append(HEADERS)
+    wb.active.append(["Msg", "Normal", "0x123", None, "Cycle", 20, 8])
+    wb.save(source)
+    previous = mapfile.read_bytes()
+    r = client.post("/api/file/import_matrix", json={"source": str(source), "keep_open": True,
+                    "language": "en", "sheets": ["Sheet"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["state"]["file"] == "mapcan_2.yaml"
+    assert len(r.json()["meta"]["documents"]) == 2
+    assert mapfile.read_bytes() == previous

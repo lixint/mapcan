@@ -730,8 +730,8 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
             path = wsp.resolve(body.path)
             s = wsp.session
             async with lock:
-                if s is not None and s.dirty:
-                    # There are unsaved edits: the tab opens it after asking the user.
+                if s is not None and hub.clients:
+                    # The UI must flush its YAML draft before switching sessions.
                     await hub.broadcast({"type": "open-request", "path": str(path)})
                     return {"ok": True}
                 if path.is_file() and (s is None or s.path != path):
@@ -789,17 +789,22 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
             return await session_changed()
 
     async def create_file(raw_path: str, force: bool, overwrite: bool, make_text: Callable[[Path], str],
-                          extra: dict[str, str] | None = None, *, keep_open: bool = False) -> dict:
+                          extra: dict[str, str] | None = None, *, keep_open: bool = False, unique_name: bool = False) -> dict:
         """Create a map and open it; ``extra`` are files next to it (path relative to the map → text)."""
         writable()
         async with lock:
             path = yaml_path(raw_path)
+            if unique_name:
+                original, index = path, 2
+                while path.exists() or wsp.is_open(path):
+                    path = original.with_name(f"{original.stem}_{index}{original.suffix}")
+                    index += 1
             others = {(path.parent / name).resolve(): text for name, text in (extra or {}).items()}
             for target in [path, *others]:
-                if wsp.is_open(target):
-                    raise AppError(409, "open-target", f"Close the open document before overwriting: {target}")
                 if target.exists() and not overwrite:
                     raise AppError(409, "exists", _("file already exists: {path}", path=target))
+                if wsp.is_open(target):
+                    raise AppError(409, "open-target", f"Close the open document before overwriting: {target}")
             if not keep_open:
                 wsp.check_unsaved(force)
             try:
@@ -850,7 +855,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
             return text
 
         result = await create_file(body.path or str(source.with_suffix(".yaml")), body.force, body.overwrite,
-                                   make_text, keep_open=body.keep_open)
+                                   make_text, keep_open=body.keep_open, unique_name=body.keep_open and not body.path)
         return {**result, "warnings": warnings}
 
     @app.post("/api/file/matrix_sheets")
@@ -884,7 +889,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
             return text
 
         result = await create_file(body.path or str(source.with_suffix(".yaml")), body.force, body.overwrite,
-                                   make_text, keep_open=body.keep_open)
+                                   make_text, keep_open=body.keep_open, unique_name=body.keep_open and not body.path)
         return {**result, "warnings": warnings}
 
     @app.post("/api/file/save_as")
@@ -893,7 +898,7 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
         async with lock:
             s = wsp.require()
             path = yaml_path(body.path)
-            if path != s.path and wsp.is_open(path):
+            if path != s.path and body.overwrite and wsp.is_open(path):
                 raise AppError(409, "open-target", f"Close the open document before overwriting: {path}")
             try:
                 s.save_as(path, body.overwrite)

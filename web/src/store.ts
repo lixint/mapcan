@@ -280,19 +280,22 @@ export const previousEditorView = computed(() => store.state?.data && store.tab=
 
 export const actions = {
   load: async () => {
+    if(store.busy) return;
+    store.busy=true;
     try {
-      store.meta = await api.meta();
+      const meta = await api.meta();
       if (!store.pdfTemplates.length) {
         const t = await api.templates();
         store.pdfTemplates = t.pdf;
         if (!t.pdf.some((x) => x.name === store.pdfTemplate)) store.pdfTemplate = t.default;
       }
-      store.state = null;
-      store.viewHistory = [];
-      if (store.meta.open) accept(await api.state());
+      const state=meta.open?await api.state():null;
+      if(state&&state.session_id!==meta.session_id) throw new Error(t("The map changed. Please reopen frame reassignment."));
+      if(store.state?.session_id===state?.session_id && state){store.meta=meta;accept(state);}
+      else acceptSession({meta,state});
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e));
-    }
+    } finally {store.busy=false;}
   },
   refreshMeta: async () => {
     store.meta = await api.meta();
@@ -674,8 +677,10 @@ export function startEvents(): void {
       else if (m.type === "file-changed") store.fileChangedBanner = true;
       else if (m.type === "open-request") void actions.openFile(m.path);
       else if (m.type === "session" && m.session_id !== store.meta?.session_id && !store.busy) void actions.load();
-      else if (m.type === "state" && store.state &&
-        (m.session_id !== store.state.session_id || m.version !== store.state.version)) void api.state().then(accept);
+      else if (m.type === "state" && store.state && !store.busy && m.session_id === store.state.session_id && m.version !== store.state.version) {
+        const session=store.state.session_id;
+        void api.state().then(s=>{if(!store.busy && store.state?.session_id===session && s.session_id===session && s.version>=store.state.version) accept(s);}).catch(()=>{});
+      }
     },
     (online) => {
       store.online = online;

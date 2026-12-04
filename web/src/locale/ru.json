@@ -262,7 +262,6 @@
   "Stop receiving (remove from receivers)": "Не принимать (убрать из получателей)",
   "Surname": "Фамилия",
   "The file, relative to the map. The map includes it, and Save writes both.": "Файл относительно карты. Карта включает его, а «Сохранить» записывает оба файла.",
-  "The map is written next to the DBC file, with its name.": "Карта записывается рядом с DBC-файлом, под его именем.",
   "This folder contains no DBC files or subfolders.": "В папке нет DBC-файлов и подпапок.",
   "TX — sent by the device": "TX — передаёт устройство",
   "Values from table “{name}”": "Значения из таблицы «{name}»",
@@ -516,7 +515,6 @@
   "Excel matrix imported": "Матрица Excel импортирована",
   "This folder contains no Excel files or subfolders.": "В этой папке нет файлов Excel или подпапок.",
   "matrix.xlsx or a full path": "matrix.xlsx или полный путь",
-  "The map is written next to the Excel file, with its name.": "Карта сохраняется рядом с файлом Excel, с его именем.",
   "Select at least one worksheet.": "Выберите хотя бы один лист.",
   "No worksheets match the communication matrix template.": "Нет листов, соответствующих шаблону матрицы.",
   "Select worksheets to import": "Выберите листы для импорта",
@@ -665,5 +663,6 @@
   "Copy frames": "Копировать кадры",
   "Add receive frames": "Добавить принимаемые кадры",
   "Select frames on this bus. Existing senders and receivers are kept.": "Выберите кадры этой шины. Существующие отправители и получатели сохраняются.",
-  "{n} receive relationship(s) added.": "Добавлено связей приёма: {n}."
+  "{n} receive relationship(s) added.": "Добавлено связей приёма: {n}.",
+  "Import creates a separate YAML next to the source file. If its name exists, a numbered name is used.": "Импорт создаёт отдельный YAML рядом с исходным файлом. При совпадении имён добавляется номер."
 }

@@ -75,7 +75,7 @@ function keepMine() {
     <main v-else class="workspace" :class="{ 'no-tree': store.tab === 'yaml' && !store.state.data }">
       <MapTree v-if="store.state.data" :key="'t' + store.state.session_id" />
       <div class="content">
-        <NodeEditor v-if="store.tab === 'editor'" />
+        <NodeEditor v-if="store.tab === 'editor'" :key="store.state.session_id" />
         <YamlEditor v-else :key="'y' + store.state.session_id + ':' + (store.yamlFile ?? '')" />
       </div>
     </main>
