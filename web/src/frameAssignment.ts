@@ -98,7 +98,10 @@ export function planAssignment(data: Data, bp: Path, selected: Path[], target: P
   const collect=(list:Data[],parent:Path)=>list.forEach((f,i)=>{if(f?.name&&!chosen.has(pathKey([...parent,i]))) names.add(f.name);});
   collect(bus.frames??[],[...targetBus,"frames"]);
   (bus.devices??[]).forEach((d:Data,i:number)=>collect(d.frames??[],[...targetBus,"devices",i,"frames"]));
-  for(const r of records) if(samePath(r.owner,target)&&r.rf.sender===sender) {names.add(r.f.name);occupied.add(r.rf.extended+":"+r.rf.can_id);}
+  for(const r of records) {
+    if(!r.cross) names.add(r.f.name);
+    if(samePath(r.owner,target)&&r.rf.sender===sender) occupied.add(r.rf.extended+":"+r.rf.can_id);
+  }
   if (inferredAddress != null) ops.push({op:"set",path:[...target,"address"],value:inferredAddress});
   for (const {path,f,rf,owner,cross,sourceBus,protocolChanged} of records) {
     if (samePath(owner,target) && rf.sender === sender) {

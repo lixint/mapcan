@@ -744,32 +744,38 @@ const assignment = ref<{ bus: Path; target: string; single: boolean; selected: s
 const assignmentQuery = ref("");
 const assignmentRewrite = ref(false);
 const assignmentBusy = ref(false);
-const assignmentDevices = computed((): {key:string;path:Path;name:string;label:string}[] => {
-  const a = assignment.value;
-  if (!a) return [];
-  const bus = getAt(data.value, a.bus);
-  return (bus?.devices ?? []).map((d: any, i: number) => ({
-    key: String(i), path: [...a.bus, "devices", i], name: d.name,
-    label: deviceLabel(d, lang.value) + (bus.protocol === "j1939" && d.address != null ? " · SA " + hex(d.address, 2) : ""),
-  }));
+const assignmentSource = ref("");
+const assignmentCross = ref(false);
+const assignmentBuses = computed<{key:string;path:Path;label:string}[]>(()=> (data.value?.buses??[]).map((b:any,i:number)=>({key:String(i),path:["buses",i],label:displayName(b,lang.value)})));
+const assignmentDevices = computed((): {key:string;path:Path;name:string;label:string;busKey:string}[] => {
+  if (!assignment.value) return [];
+  return assignmentBuses.value.flatMap(b=>{
+    const bus=getAt(data.value,b.path);
+    return (bus?.devices??[]).map((d:any,i:number)=>({
+      key:pathKey([...b.path,"devices",i]),path:[...b.path,"devices",i],name:d.name,busKey:b.key,
+      label:b.label+" / "+deviceLabel(d,lang.value)+(bus.protocol==="j1939"&&d.address!=null?" · SA "+hex(d.address,2):""),
+    }));
+  });
 });
-const assignmentTarget = computed<Path | null>(() => {
-  const a = assignment.value;
-  return !a ? null : a.target === "" ? a.bus : assignmentDevices.value.find(d => d.key === a.target)?.path ?? null;
+const assignmentTarget = computed<Path|null>(() => {
+  const a=assignment.value;
+  return !a?null:a.target===""?a.bus:assignmentDevices.value.find(d=>d.key===a.target)?.path??null;
 });
 const assignmentCandidates = computed(() => {
-  const a = assignment.value;
-  if (!a) return [];
-  const target = assignmentDevices.value.find(d => d.key === a.target)?.name;
-  return [...resolvedFrames.value.values()].filter(r => samePath(r.path.slice(0,2), a.bus)
-    && assignableFrame(getAt(data.value, r.path), r) && (a.single ? a.selected.includes(pathKey(r.path)) : r.sender !== target))
-    .map(r => ({ key: pathKey(r.path), path: r.path, name: r.name, label: displayName(getAt(data.value,r.path), lang.value),
-      id: hex(r.can_id, r.extended ? 8 : 3), sender: r.sender ?? t("outside the map") }))
-    .sort((a,b) => a.id.localeCompare(b.id) || a.name.localeCompare(b.name));
+  const a=assignment.value, target=assignmentTarget.value;
+  if(!a||!target) return [];
+  const sender=assignmentDevices.value.find(d=>d.key===a.target)?.name;
+  return [...resolvedFrames.value.values()].filter(r=>
+    assignableFrame(getAt(data.value,r.path),r) &&
+    (a.single?a.selected.includes(pathKey(r.path)):!(samePath(r.path.slice(0,2),target.slice(0,2))&&r.sender===sender)))
+    .map(r=>({key:pathKey(r.path),path:r.path,name:r.name,label:displayName(getAt(data.value,r.path),lang.value),
+      id:hex(r.can_id,r.extended?8:3),sender:r.sender??t("outside the map"),busKey:String(r.path[1]),
+      bus:displayName(getAt(data.value,r.path.slice(0,2)),lang.value)}))
+    .sort((a,b)=>a.bus.localeCompare(b.bus)||a.id.localeCompare(b.id)||a.name.localeCompare(b.name));
 });
 const assignmentVisible = computed(() => {
   const q = assignmentQuery.value.trim().toLowerCase();
-  return assignmentCandidates.value.filter(r => [r.name,r.label,r.id,r.sender].join(" ").toLowerCase().includes(q));
+  return assignmentCandidates.value.filter(r => (assignmentSource.value===""||r.busKey===assignmentSource.value||assignment.value?.single) && [r.name,r.label,r.id,r.sender,r.bus].join(" ").toLowerCase().includes(q));
 });
 const assignmentPreview = computed(() => {
   const a = assignment.value, target = assignmentTarget.value;
@@ -777,17 +783,22 @@ const assignmentPreview = computed(() => {
   const selected = a.selected.map(k => assignmentCandidates.value.find(r => r.key === k)?.path);
   if (selected.some(p => !p)) return { plan: null, error: t("The selected frame is unavailable.") };
   try {
+    const affected=[target.slice(0,2),...(selected as Path[]).map(p=>p.slice(0,2))];
+    if((store.state?.included??[]).some(part=>affected.some(bp=>startsWith(part.path,bp)||startsWith(bp,part.path))))
+      return {plan:null,error:t("Frame reassignment on a bus with included files is not supported yet.")};
     const plan = planAssignment(data.value, a.bus, selected as Path[], target, resolvedFrames.value, assignmentRewrite.value);
     return plan.ops.length ? { plan, error: "" } : { plan: null, error: t("Choose a different sending node.") };
   } catch (e) { return { plan: null, error: e instanceof Error ? e.message : String(e) }; }
 });
-const assignmentIsJ1939 = computed(() => assignment.value && getAt(data.value, assignment.value.bus)?.protocol === "j1939");
+const assignmentIsJ1939 = computed(() => assignmentTarget.value && getAt(data.value, assignmentTarget.value.slice(0,2))?.protocol === "j1939");
+const assignmentHasCross = computed(()=>!!assignmentTarget.value && assignmentCandidates.value.some(r=>assignment.value?.selected.includes(r.key)&&!samePath(r.path.slice(0,2),assignmentTarget.value!.slice(0,2))));
+watch(()=>[assignment.value?.target,assignment.value?.selected.join("|")],()=>{assignmentCross.value=false;});
 function openAssignment(single: boolean) {
   const state = store.state;
   const fp = single ? framePath.value : null;
   const bp = (fp ?? path.value).slice(0,2);
   if (!state || !state.resolved || readonly.value) return;
-  if (state.included.some(part => startsWith(part.path,bp) || startsWith(bp,part.path))) {
+  if ((state.included??[]).some(part => startsWith(part.path,bp) || startsWith(bp,part.path))) {
     toast(t("Frame reassignment on a bus with included files is not supported yet.")); return;
   }
   const rf = fp ? resolvedFrames.value.get(pathKey(fp)) : undefined;
@@ -796,8 +807,8 @@ function openAssignment(single: boolean) {
   }
   const bus = getAt(data.value,bp);
   const index = single ? (bus.devices ?? []).findIndex((d: any) => d.name === rf?.sender) : Number(path.value[3]);
-  assignmentQuery.value = ""; assignmentRewrite.value = false;
-  assignment.value = { bus: bp, target: index < 0 ? "" : String(index), single,
+  assignmentQuery.value = ""; assignmentRewrite.value = false; assignmentCross.value=false; assignmentSource.value=String(bp[1]);
+  assignment.value = { bus: bp, target: index < 0 ? "" : pathKey([...bp,"devices",index]), single,
     selected: fp ? [pathKey(fp)] : [], version: state.version, session: state.session_id };
 }
 function closeAssignment() { if (!assignmentBusy.value) assignment.value = null; }
@@ -806,7 +817,7 @@ function assignmentSelectVisible() {
 }
 async function submitAssignment() {
   const a = assignment.value, target = assignmentTarget.value, plan = assignmentPreview.value.plan;
-  if (!a || !target || !plan || assignmentBusy.value) return;
+  if (!a || !target || !plan || assignmentBusy.value || store.busy || readonly.value || (assignmentHasCross.value&&!assignmentCross.value)) return;
   if (store.state?.version !== a.version || store.state?.session_id !== a.session) {
     toast(t("The map changed. Please reopen frame reassignment.")); closeAssignment(); return;
   }
@@ -1625,6 +1636,12 @@ async function setSelector(e: Event) {
               </select>
             </label>
             <template v-if="!assignment.single">
+              <label class="field"><span class="field-label">{{ t("Source bus") }}</span>
+                <select v-model="assignmentSource" :disabled="assignmentBusy">
+                  <option value="">{{ t("All buses") }}</option>
+                  <option v-for="b in assignmentBuses" :key="b.key" :value="b.key">{{ b.label }}</option>
+                </select>
+              </label>
               <input v-model="assignmentQuery" type="search" :placeholder="t('Search frame, CAN ID or sender…')" />
               <div class="assignment-tools">
                 <button type="button" @click="assignmentSelectVisible">{{ t("Select visible frames") }}</button>
@@ -1634,7 +1651,7 @@ async function setSelector(e: Event) {
             <div class="assignment-list">
               <label v-for="f in assignmentVisible" :key="f.key" class="assignment-row">
                 <input v-if="!assignment.single" v-model="assignment.selected" type="checkbox" :value="f.key" :disabled="assignmentBusy" />
-                <span><b>{{ f.label }}</b><small>{{ f.name }} · {{ f.sender }}</small></span>
+                <span><b>{{ f.label }}</b><small>{{ f.bus }} · {{ f.name }} · {{ f.sender }}</small></span>
                 <code>{{ f.id }}</code>
               </label>
               <p v-if="!assignmentVisible.length" class="muted">{{ t("No eligible frames.") }}</p>
@@ -1643,19 +1660,30 @@ async function setSelector(e: Event) {
               <input v-model="assignmentRewrite" type="checkbox" :disabled="assignmentBusy" />
               <span>{{ t("Allow CAN ID changes to match the target source address") }}</span>
             </label>
+            <label v-if="assignmentHasCross" class="assignment-option">
+              <input v-model="assignmentCross" type="checkbox" :disabled="assignmentBusy" />
+              <span>{{ t("Allow moving frames to another bus and clearing their old receiver relationships") }}</span>
+            </label>
             <p v-if="assignmentPreview.error" class="banner error">{{ assignmentPreview.error }}</p>
             <template v-if="assignmentPreview.plan">
+              <div v-if="assignmentPreview.plan.transfers.length" class="banner warning">
+                <p>{{ t("Frames will move between buses; their old receive relationships will be removed.") }}</p>
+                <div v-for="(c,i) in assignmentPreview.plan.transfers" :key="i">{{ c.name }}: {{ c.from }} → {{ c.to }}
+                  <span v-if="c.receivers.length"> · {{ t("Receivers to detach") }}: {{ c.receivers.join(", ") }}</span>
+                  <span v-if="c.protocolChanged"> · {{ t("Protocol interpretation changes") }}</span>
+                </div>
+              </div>
               <p v-if="assignmentPreview.plan.inferredAddress != null" class="banner warning">{{ t("Set the target node source address to {sa}.", { sa: hex(assignmentPreview.plan.inferredAddress, 2) }) }}</p>
               <div v-if="assignmentPreview.plan.changes.length" class="banner warning">
                 <p>{{ t("The following CAN IDs will change:") }}</p>
                 <div v-for="c in assignmentPreview.plan.changes" :key="c.name">{{ c.name }}: <code>{{ hex(c.from,8) }} → {{ hex(c.to,8) }}</code></div>
               </div>
             </template>
-            <p class="muted">{{ t("Move existing frames without duplicating them. Keep receivers except the new sender. One undo step.") }}</p>
+            <p class="muted">{{ t("Move existing frames without duplicating them. Keep receivers on the same bus only. One undo step.") }}</p>
           </div>
           <footer class="modal-foot"><span class="note">{{ t("{n} frame(s) selected", { n: assignment.selected.length }) }}</span>
             <button @click="closeAssignment" :disabled="assignmentBusy">{{ t("Cancel") }}</button>
-            <button class="primary" :disabled="!assignmentPreview.plan || assignmentBusy" @click="submitAssignment">{{ t("Assign frames") }}</button>
+            <button class="primary" :disabled="!assignmentPreview.plan || assignmentBusy || (assignmentHasCross && !assignmentCross)" @click="submitAssignment">{{ t("Assign frames") }}</button>
           </footer>
         </section>
       </div>

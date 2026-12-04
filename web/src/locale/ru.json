@@ -579,7 +579,6 @@
   "Allow CAN ID changes to match the target source address": "Разрешить изменение CAN ID по адресу целевого узла",
   "Set the target node source address to {sa}.": "Установить адрес целевого узла {sa}.",
   "The following CAN IDs will change:": "Следующие CAN ID изменятся:",
-  "Move existing frames without duplicating them. Keep receivers except the new sender. One undo step.": "Переместить кадры без копирования. Сохранить получателей, кроме нового отправителя. Один шаг отмены.",
   "{n} frame(s) selected": "Выбрано кадров: {n}",
   "Assign frames": "Назначить кадры",
   "Choose a different sending node.": "Выберите другой отправляющий узел.",
@@ -645,5 +644,12 @@
   "Frame {name} has an incompatible data length or transport mode on the target bus.": "Длина или режим передачи кадра {name} несовместимы с целевой шиной.",
   "Frame {name} contains Motorola signals incompatible with J1939.": "Кадр {name} содержит сигналы Motorola, несовместимые с J1939.",
   "Frame {name} has SPN definitions. Remove them explicitly before moving to a non-J1939 bus.": "Кадр {name} содержит SPN. Удалите их явно перед переносом на шину не J1939.",
-  "The target bus already has a frame named {name}.": "На целевой шине уже есть кадр {name}."
+  "The target bus already has a frame named {name}.": "На целевой шине уже есть кадр {name}.",
+  "Source bus": "Исходная шина",
+  "All buses": "Все шины",
+  "Allow moving frames to another bus and clearing their old receiver relationships": "Разрешить перенос кадров на другую шину с удалением прежних связей приёма",
+  "Frames will move between buses; their old receive relationships will be removed.": "Кадры будут перенесены между шинами; прежние связи приёма будут удалены.",
+  "Receivers to detach": "Отсоединяемые получатели",
+  "Protocol interpretation changes": "Изменение интерпретации протокола",
+  "Move existing frames without duplicating them. Keep receivers on the same bus only. One undo step.": "Переместить существующие кадры без дублирования. Сохранить связи приёма только на той же шине. Один шаг отмены."
 }
