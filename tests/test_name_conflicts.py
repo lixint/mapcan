@@ -114,3 +114,18 @@ def test_conflict_details_marks_duplicate_name_risk(tmp_path):
     p.write_text(SHARED.replace("values: {3: off}", "values: {3: off, 4: OFF}"), encoding="utf-8")
     with TestClient(create_app(EditorSession(p))) as client:
         assert _group(client.get("/api/state").json())["duplicate"]
+
+
+def test_conflict_details_protects_excluded_source_value(tmp_path):
+    p = tmp_path / "map.yaml"
+    # Neither consuming device uses the second value in the bus structure.
+    text = SHARED.replace("values: {1: OFF, 2: ON}", "values: {1: OFF, 2: Off}")
+    text = text.replace("values: {1: {name: Off, description: keep}}",
+                        "excluded: [2]\n            values: {1: {name: Off, description: keep}}")
+    text = text.replace("      - name: hcu\n        frames:",
+                        "      - name: hcu\n        structures:\n          mode: {excluded: [2]}\n        frames:")
+    p.write_text(text, encoding="utf-8")
+    with TestClient(create_app(EditorSession(p))) as client:
+        group = _group(client.get("/api/state").json())
+        assert group["unresolved"] == 0
+        assert group["duplicate"]

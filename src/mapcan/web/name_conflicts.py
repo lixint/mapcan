@@ -1,6 +1,6 @@
 """Find the written enum names behind effective name-inconsistent occurrences."""
 
-from ..validate import IDENT_RE, value_name_conflicts
+from ..validate import IDENT_RE, _norm, value_name_conflicts
 
 
 def _at(data, path):
@@ -126,9 +126,19 @@ def name_conflict_details(cmap, data, src, relative):
         tables = {}
         for path, source in sources.items():
             table = path[:-2] if path[-1] == "name" else path[:-1]
-            tables.setdefault(table, set()).add((source["value"], source["name"]))
-        duplicate = duplicate or any(len({v for v, _ in entries}) > 1 and len({n for _, n in entries}) > 1
-                                     for entries in tables.values())
+            tables.setdefault(table, set()).add(source["name"])
+        for table, active_names in tables.items():
+            written = _at(data, table)
+            if not isinstance(written, dict):
+                continue
+            all_names = [entry if isinstance(entry, str) else entry.get("name") if isinstance(entry, dict) else None
+                         for entry in written.values()]
+            equivalent = [name for name in all_names if isinstance(name, str) and _norm(name) == key]
+            # Check all written entries, including values excluded by every consuming node.
+            # Conservatively block the group rather than create a duplicate in a hidden table.
+            if len(equivalent) > 1 and len(set(equivalent)) > 1 and active_names.intersection(equivalent):
+                duplicate = True
+                break
         groups.append({"key": key, "preferred": next(iter(names)), "variants": variants,
                        "sources": list(sources.values()), "unresolved": missing, "duplicate": duplicate})
     return groups
