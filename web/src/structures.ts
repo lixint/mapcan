@@ -90,8 +90,10 @@ function isOrphanOverride(data: Data, owner: Path, name: string): boolean {
   if (owner.length !== 4) return false;
   const base = getAt(data, [...owner.slice(0, 2), "structures", name]) as ValueStructure | undefined;
   const own = getAt(data, [...owner, "structures", name]) as ValueStructure | undefined;
-  return (!base || base.enabled === false) && !!own?.excluded?.length &&
-    !Object.keys(own.values ?? {}).length && !own.title;
+  if (!own || (base && base.enabled !== false) || Object.keys(own.values ?? {}).length || own.title) return false;
+  // Older node records can have excluded: [] when every bus value was selected.
+  // Do not let that empty inheritance record become a new definition after bus removal.
+  return base?.enabled === false || Array.isArray(own.excluded);
 }
 
 /** Actual YAML resolution, without UI-only CANopen presets or device examples.
