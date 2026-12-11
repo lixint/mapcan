@@ -223,3 +223,24 @@ def test_legacy_config_dir_is_renamed(tmp_path, monkeypatch):
     (tmp_path / ".canmap" / "config.json").write_text('{"language": "ru"}', encoding="utf-8")
     assert config_dir() == tmp_path / ".mapcan"
     assert (tmp_path / ".mapcan" / "config.json").is_file() and not (tmp_path / ".canmap").exists()
+
+
+def test_queued_ops_reject_stale_version(tmp_path):
+    a = tmp_path / "a.yaml"
+    shutil.copyfile(REFERENCE, a)
+    with TestClient(create_app(EditorSession(a), cwd=tmp_path)) as c:
+        before = c.get("/api/state").json()
+        headers = {"X-Mapcan-Session": str(before["session_id"])}
+        ops = [{"op": "set", "path": ["document", "title"], "value": "Queued edit"}]
+        applied = c.post("/api/ops", headers=headers, json={"ops": ops, "expected_version": before["version"]})
+        assert applied.status_code == 200, applied.text
+        current = applied.json()
+        assert current["version"] > before["version"]
+        stale = c.post("/api/ops", headers=headers, json={
+            "ops": [{"op": "set", "path": ["document", "title"], "value": "Stale edit"}],
+            "expected_version": before["version"],
+        })
+        assert stale.status_code == 409 and stale.json()["code"] == "stale-version"
+        state = c.get("/api/state").json()
+        assert state["version"] == current["version"]
+        assert state["data"]["document"]["title"] == "Queued edit"

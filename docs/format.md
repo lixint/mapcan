@@ -477,8 +477,7 @@ the bus's), an SDO exchange or a PDO signal that addresses an object not in it i
 Bus and device settings have **Properties** and **Structures** tabs. The left tree lists buses,
 devices and frames; signals and flags are opened from the frame layout or its object list.
 Use **+** beside Structures (also available in Properties) to add a named enumeration or bit mask.
-Use **×** to disable a structure without losing its definitions; adding the same identifier restores it.
-Remove all bus locks before disabling a structure containing mandatory entries.
+Use **Remove structure** to delete a shared definition. At the bus level this removes the same-name node definitions on that bus; at the device level only that device is affected. If there are references, choose to copy the effective enumeration or flags into each referencing signal, flag or SDO value, or clear their references and associated values. Signal positions are kept. The operation is undoable as one edit. Remove all bus locks before deleting a structure containing mandatory entries. A minimal disabled marker is retained only where needed to suppress inheritance or a built-in CANopen preset. Disabled legacy definitions can be removed from the menu. Built-in presets must be added before they can be referenced.
 
 CANopen offers **Objects**, **States** (NMT heartbeat states: boot-up 0, stopped 4, operational 5,
 pre-operational 127), and **EEC** (16-bit EMCY emergency error codes). These are selectable templates,
@@ -865,6 +864,8 @@ turned off with `--disable CODE` or `lint.disable`.
 | `duplicate-signal-name` | error | Duplicate signal/flag name in the frame |
 | `duplicate-enum-name` | warning | Same name for different enum values |
 | `duplicate-short` | warning | Duplicate device short label on the bus |
+
+For `name-inconsistent`, the web editor offers **Conflict details**. It lists each effective spelling, signal/flag use and its original YAML definition (including shared structures and included value tables). Choose an existing valid spelling and **Unify names** to rename only the written names, once per source, in one undoable transaction. The rule and numeric values are unchanged. Automatic unification is blocked when a source cannot be identified or the rename would create duplicate names in an enum table.
 
 ### Bus and addressing
 

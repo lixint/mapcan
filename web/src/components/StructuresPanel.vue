@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { actions, lang, store, toast, viewData } from "../store";
+import { hasQueuedEdits, lang, queueStructureOps, store, structureEditBlocked, structureViewData as viewData, toast } from "../store";
 import { deviceLabel, getAt, isCanopen } from "../model";
-import { effectiveStructure, TEMPLATES, type ValueStructure } from "../structures";
+import { addStructureValueOps, effectiveStructure, TEMPLATES, type ValueStructure } from "../structures";
 import { hex } from "../bits";
 import { parseInteger } from "@mapcan/forms";
 import type { Path } from "../types";
@@ -17,13 +17,15 @@ const base = computed<ValueStructure>(() => bus.value?.structures?.[props.name]?
 const effective = computed(() => effectiveStructure(viewData.value, props.owner, props.name));
 const isDevice = computed(() => props.owner.length === 4);
 const readonly = computed(() => !!store.state?.readonly);
+const blocked = structureEditBlocked;
+const adding = ref(false);
 const code = ref("");
 const newName = ref("");
 const newDescription = ref("");
-const kindLocked = computed(() => readonly.value || (isDevice.value && !!bus.value?.structures?.[props.name]));
+const kindLocked = computed(() => blocked.value || (isDevice.value && !!bus.value?.structures?.[props.name]));
 // The notes of the card live in one help tip next to the fields instead of two lines of gray text
 const help = computed(() => [
-  t("Bus entries are inherited. Devices may exclude unlocked entries; locked entries are mandatory."),
+  t("New bus values are initially unselected for existing nodes. Select individual nodes or All nodes to make the value mandatory and prevent node-level overrides."),
   props.name === "states" ? t("CANopen NMT states (CiA 301). Select the states used by your devices.") : "",
   props.name === "eec" ? t("16-bit EMCY error codes (CiA 301). Add device-specific codes as needed.") : "",
 ].filter(Boolean).join(" "));
@@ -43,7 +45,7 @@ const rows = computed(() => {
 type Row = typeof rows.value[number];
 async function save(patch: Partial<ValueStructure>, owner = props.owner) {
   const previous = getAt(viewData.value, [...owner, "structures", props.name]) ?? {};
-  return actions.apply([{ op: "set", path: [...owner, "structures", props.name],
+  return queueStructureOps([{ op: "set", path: [...owner, "structures", props.name],
     value: { kind: effective.value?.kind ?? "enum", values: {}, ...previous, ...patch } }]);
 }
 function toggle(row: Row, on: boolean) {
@@ -67,14 +69,22 @@ function rename(row: Row, field: "name" | "description", event: Event) {
   void save({ values: { ...own.value.values, [row.key]: { name: row.name, description: row.description, [field]: value } } });
 }
 async function add() {
+  if (blocked.value || adding.value) return;
   let n: number;
   try { n = parseInteger(code.value); } catch { toast(t("Enter an integer value.")); return; }
   if (!Number.isSafeInteger(n) || n < 0 || !newName.value.trim()) return;
   if (effective.value?.kind === "bitmask" && (n < 1 || !Number.isInteger(Math.log2(n)))) { toast(t("A bit mask value must be a power of two.")); return; }
   if (rows.value.some((r) => r.code === n)) { toast(t("Value {n} is already in the table", { n })); return; }
-  if (await save({ values: { ...own.value.values, [n]: { name: newName.value.trim(), description: newDescription.value.trim() } } })) {
-    code.value = ""; newName.value = ""; newDescription.value = "";
-  }
+  const draft = [code.value, newName.value, newDescription.value];
+  adding.value = true;
+  try {
+    if (await queueStructureOps(addStructureValueOps(viewData.value, props.owner, props.name, n,
+      { name: draft[1].trim(), description: draft[2].trim() }))) {
+      if (code.value === draft[0] && newName.value === draft[1] && newDescription.value === draft[2]) {
+        code.value = ""; newName.value = ""; newDescription.value = "";
+      }
+    }
+  } finally { adding.value = false; }
 }
 function deviceSelected(di: number, key: string) {
   return Object.hasOwn(effectiveStructure(viewData.value, [...props.owner, "devices", di], props.name)?.values ?? {}, key);
@@ -95,7 +105,7 @@ function toggleDevice(di: number, row: Row, on: boolean) {
   <section class="card structure-card">
     <div class="structure-head">
       <label class="field"><span class="field-label">{{ t("Title") }}</span>
-        <input :value="effective?.title || name" :disabled="readonly" @change="save({ title: ($event.target as HTMLInputElement).value })" />
+        <input :value="effective?.title || name" :disabled="blocked" @change="save({ title: ($event.target as HTMLInputElement).value })" />
       </label>
       <div class="field">
         <span class="field-label">{{ t("Structure type") }}</span>
@@ -107,21 +117,22 @@ function toggleDevice(di: number, row: Row, on: boolean) {
         </div>
       </div>
       <HelpTip class="structure-help" :text="help" />
+      <span v-if="hasQueuedEdits" class="muted" role="status">{{ t("Applying edits…") }}</span>
     </div>
     <div class="od-scroll">
       <table class="list structure-values">
-        <thead><tr><th class="ic" :title="t('Include in the map')" :aria-label="t('Include in the map')"><Icon name="check" /></th><th>{{ t("Value") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><th class="ic" :title="t('Locked')" :aria-label="t('Locked')"><Icon name="lock" /></th>
+        <thead><tr><th class="ic" :title="t('Include in the map')" :aria-label="t('Include in the map')"><Icon name="check" /></th><th>{{ t("Value") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><th :title="t('All nodes')" :aria-label="t('All nodes')">{{ t("All nodes") }}</th>
           <template v-if="!isDevice"><th v-for="(d, di) in bus.devices ?? []" :key="di">{{ deviceLabel(d, lang) }}</th></template>
         </tr></thead>
         <tbody><tr v-for="row in rows" :key="row.key">
-          <td><input type="checkbox" :checked="row.selected" :disabled="readonly || (isDevice && row.locked)" :aria-label="t('Include {name} in the map', { name: row.name })"
+          <td><input type="checkbox" :checked="row.selected" :disabled="blocked || (isDevice && row.locked)" :aria-label="t('Include {name} in the map', { name: row.name })"
                      @change="toggle(row, ($event.target as HTMLInputElement).checked)" /></td>
           <td class="mono">{{ hex(row.code, name === 'eec' ? 4 : 2) }}</td>
-          <td><input :value="row.name" :aria-label="t('Name')" :disabled="readonly || !row.selected || (isDevice && row.locked)" @change="rename(row, 'name', $event)" /></td>
-          <td><input :value="row.description" :aria-label="t('Description')" :disabled="readonly || !row.selected || (isDevice && row.locked)" @change="rename(row, 'description', $event)" /></td>
-          <td><input type="checkbox" :checked="row.locked" :aria-label="t('Locked')" :disabled="readonly || isDevice || !row.selected" @change="lock(row, ($event.target as HTMLInputElement).checked)" /></td>
+          <td><input :value="row.name" :aria-label="t('Name')" :disabled="blocked || !row.selected || (isDevice && row.locked)" @change="rename(row, 'name', $event)" /></td>
+          <td><input :value="row.description" :aria-label="t('Description')" :disabled="blocked || !row.selected || (isDevice && row.locked)" @change="rename(row, 'description', $event)" /></td>
+          <td><input type="checkbox" :checked="row.locked" :aria-label="t('All nodes')" :disabled="blocked || isDevice || !row.selected" @change="lock(row, ($event.target as HTMLInputElement).checked)" /></td>
           <template v-if="!isDevice"><td v-for="(d, di) in bus.devices ?? []" :key="di">
-            <input type="checkbox" :checked="deviceSelected(Number(di), row.key)" :disabled="readonly || row.locked"
+            <input type="checkbox" :checked="deviceSelected(Number(di), row.key)" :disabled="blocked || row.locked"
                    :aria-label="deviceLabel(d, lang)" @change="toggleDevice(Number(di), row, ($event.target as HTMLInputElement).checked)" />
           </td></template>
         </tr></tbody>
@@ -131,7 +142,7 @@ function toggleDevice(di: number, row: Row, on: boolean) {
       <input v-model="code" :aria-label="t('Value')" :placeholder="t('Value')" required />
       <input v-model="newName" :aria-label="t('Name')" :placeholder="t('Name')" required />
       <input v-model="newDescription" :aria-label="t('Description')" :placeholder="t('Description')" />
-      <button type="submit">+ {{ t("Value") }}</button>
+      <button type="submit" :disabled="blocked || adding">+ {{ t("Value") }}</button>
     </form>
   </section>
 </template>

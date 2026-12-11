@@ -10,7 +10,8 @@ import { applies, CANOPEN_DLC, describe, encodingChangeOps, fieldHelp, FORMS, is
 import { canonicalPath, deviceLabel, displayName, getAt, HISTORY_PATH, isCanopen, namedTable, nodeKind, OBJECTS, ownerPath, pathKey, samePath,
   startsWith, txt } from "../model";
 import { actions, askUser, includedPath, lang, resolvedFrames, selectedFramePath, selectedResolvedFrame, store, toast,
-  viewData } from "../store";
+  viewData, editorViewData, hasQueuedEdits, queueEditorOps, structureEditBlocked } from "../store";
+import { implicitReceiverNames, isQueuedProperty, receiverOps, visibleReceiverNames } from "../editorBatch";
 import type { Diagnostic, Op, Path, ResolvedFrame } from "../types";
 import BitGrid from "./BitGrid.vue";
 import SdoFrame from "./SdoFrame.vue";
@@ -23,7 +24,7 @@ import InlineRename from "./InlineRename.vue";
 import StructureImport from "./StructureImport.vue";
 import StructureNavigation from "./StructureNavigation.vue";
 import StructuresPanel from "./StructuresPanel.vue";
-import { effectiveStructure, structureNames, structureOwner as valueOwner } from "../structures";
+import { bindingStructureNames, effectiveStructure, referenceStructure, structureOwner as valueOwner } from "../structures";
 import ObjectsTable from "./ObjectsTable.vue";
 import RevisionTimeline from "./RevisionTimeline.vue";
 import { dictionary, kindOf, objectTypeOps, objectValue, sdoEnabled, withSdo } from "../od";
@@ -39,7 +40,7 @@ import { planBatchFrames, type BatchFrameMode, type DetachMode } from "../frameD
 const path = computed<Path>(() => store.selected);
 const kind = computed(() => nodeKind(path.value));
 // Together with the included files (include): their nodes are edited here, the edits go to their own file
-const data = computed(() => viewData.value);
+const data = computed(() => editorViewData.value);
 const node = computed(() => getAt(data.value, kind.value === "document" ? ["document"] : path.value));
 const structureOwner = computed<Path | null>(() => {
   if (kind.value === "bus" || kind.value === "device") return path.value;
@@ -57,10 +58,10 @@ async function selectStructure(name: string) {
 const boundStructure = computed(() => typeof node.value?.values === "string" && node.value.values.startsWith("structure:")
   ? node.value.values.slice(10) : "");
 const valueStructures = computed(() => ["signal", "flag"].includes(kind.value)
-  ? structureNames(data.value, valueOwner(path.value)).filter((name) => kind.value !== "flag"
-    || effectiveStructure(data.value, valueOwner(path.value), name)?.kind !== "bitmask") : []);
+  ? bindingStructureNames(data.value, valueOwner(path.value)).filter((name) => kind.value !== "flag"
+    || referenceStructure(data.value, valueOwner(path.value), name)?.kind !== "bitmask") : []);
 const structureValues = computed(() => boundStructure.value
-  ? effectiveStructure(data.value, valueOwner(path.value), boundStructure.value)?.values ?? {} : {});
+  ? referenceStructure(data.value, valueOwner(path.value), boundStructure.value)?.values ?? {} : {});
 /** Structures a signal or a flag can take its values from, for the "Import from structure" button. */
 const structureOptions = computed(() => valueStructures.value.map((name) => ({ name,
   title: effectiveStructure(data.value, valueOwner(path.value), name)?.title || name })));
@@ -69,11 +70,10 @@ async function bindStructure(name: string) {
   const ops: Op[] = [{ op: "set", path: [...path.value, "values"], value: name ? `structure:${name}` : null }];
   if (name) {
     const owner = valueOwner(path.value);
-    const structure = effectiveStructure(data.value, owner, name);
-    const ownStructure = getAt(data.value, [...owner, "structures", name]);
-    const busStructure = getAt(data.value, [...owner.slice(0, 2), "structures", name]);
-    if (!ownStructure && (!busStructure || busStructure.enabled === false)) {
-      ops.unshift({ op: "set", path: [...owner, "structures", name], value: { kind: structure?.kind ?? "enum", values: {} } });
+    const structure = referenceStructure(data.value, owner, name);
+    if (!structure || !bindingStructureNames(data.value, owner).includes(name) ||
+        (kind.value === "flag" && structure.kind === "bitmask")) {
+      toast(t("The document changed before the pending edits could be applied.")); return;
     }
     if (kind.value === "signal") {
       const encoding = structure?.kind === "bitmask" ? "bitfield" : "enum";
@@ -103,6 +103,7 @@ async function copyRefPath(text: string | null = refPath.value) {
   }
 }
 const readonly = computed(() => !!store.state?.readonly);
+const atomicBlocked = computed(() => readonly.value || store.busy || hasQueuedEdits.value || store.editBarrier);
 const diags = computed(() => store.state?.diagnostics ?? []);
 // A signal of a CANopen frame is a dictionary object (CiA 301): the editor calls it so (#151)
 const canopen = computed(() => path.value[0] === "buses" && isCanopen(getAt(data.value, path.value.slice(0, 2))));
@@ -211,7 +212,7 @@ const calculatedRange = computed(() => {
 function applyCalculatedRange() {
   if (readonly.value || !calculatedRange.value) return;
   const [min, max] = calculatedRange.value;
-  void actions.apply([{ op: "set", path: [...path.value, "min"], value: min },
+  void queueEditorOps([{ op: "set", path: [...path.value, "min"], value: min },
     { op: "set", path: [...path.value, "max"], value: max }]);
 }
 
@@ -260,6 +261,18 @@ async function changeBusProtocol(bp: Path, value: unknown) {
 
 function commit(def: FieldDef, value: unknown, at?: Path) {
   const target = at ? at.slice(0, -def.key.split(".").length) : path.value;
+  if (isQueuedProperty(nodeKind(target), def.key)) {
+    if (!getAt(data.value, target) || structureEditBlocked.value) return;
+    if (def.key === "receivers") {
+      const rf = resolvedFrames.value.get(pathKey(target));
+      const current = getAt(data.value, [...target, "receivers"]) ?? [];
+      const confirmed = getAt(viewData.value, [...target, "receivers"]) ?? [];
+      const implicit = implicitReceiverNames(rf?.receivers ?? [], confirmed,
+        rf?.direction === "rx" && target[2] === "devices" ? getAt(data.value, target.slice(0, 4))?.name ?? null : null);
+      void queueEditorOps(receiverOps(target, current, Array.isArray(value) ? value : [], implicit, rf?.sender ?? null));
+    } else void queueEditorOps([{ op: "set", path: [...target, ...def.key.split(".")], value }]);
+    return;
+  }
   const bus = getAt(data.value, target.slice(0, 2));
   if (bus?.protocol === "j1939" && nodeKind(target) === "frame" && ["id", "pgn", "priority", "destination", "extended"].includes(def.key)) {
     commitLinked(target, def.key, value); return;
@@ -439,7 +452,7 @@ function setMode(e: Event) {
   if (!trigger && node.value?.trigger != null) ops.push({ op: "remove" as const, path: [...p, "trigger"] });
   if (cyclic) ops.push({ op: "set" as const, path: [...p, "cycle_ms"], value: txCycle.value ?? 100 });
   if (trigger) ops.push({ op: "set" as const, path: [...p, "trigger"], value: trigger });
-  void actions.apply(ops);
+  void queueEditorOps(ops);
 }
 
 // Errors of number input in the position and period fields; reset when going to another node
@@ -474,7 +487,7 @@ const txDiags = computed(() =>
 function setCycle(e: Event) {
   const n = readInt(e, "cycle_ms", 1, 2 ** 31 - 1, txCycle.value);
   if (n === null) return;
-  void actions.apply([{ op: "set", path: [...path.value, "cycle_ms"], value: n }]);
+  void queueEditorOps([{ op: "set", path: [...path.value, "cycle_ms"], value: n }]);
 }
 
 // An RX frame of a device may be a frame that is already described at its sender: it can be picked instead of the own copy
@@ -657,7 +670,12 @@ const route = computed(() => {
     const i = devs.findIndex((d) => d?.name === name);
     return { name, label: i >= 0 ? deviceLabel(devs[i], lang.value) : name, path: i >= 0 ? [...path.value.slice(0, 2), "devices", i] : null };
   };
-  return { sender: f.sender ? peer(f.sender) : null, receivers: f.receivers.map(peer) };
+  const fp = framePath.value;
+  const explicit = fp ? getAt(data.value, [...fp, "receivers"]) ?? [] : [];
+  const confirmed = fp ? getAt(viewData.value, [...fp, "receivers"]) ?? [] : [];
+  const implicit = implicitReceiverNames(f.receivers, confirmed,
+    f.direction === "rx" && fp?.[2] === "devices" ? getAt(data.value, fp.slice(0, 4))?.name ?? null : null);
+  return { sender: f.sender ? peer(f.sender) : null, receivers: visibleReceiverNames(explicit, implicit, f.sender ?? null).map(peer) };
 });
 
 // ------------------------------------------------------------------ the frame workspace
@@ -730,14 +748,37 @@ const receiversLabel = computed(() => {
 });
 /** Receivers written in the frame itself (the only ones that can be removed from here). */
 const writtenReceivers = computed<string[]>(() => (framePath.value && getAt(data.value, [...framePath.value, "receivers"])) || []);
-/** Devices of the bus that could receive the frame: not its sender, not yet receivers. */
-const receiverCandidates = computed(() => {
-  const taken = new Set([route.value?.sender?.name, ...(route.value?.receivers ?? []).map((r) => r.name)]);
-  return formCtx.value.devices.filter((d) => !taken.has(d.name));
+const implicitReceivers = computed(() => {
+  const fp = framePath.value, rf = rframe.value;
+  if (!fp || !rf) return [];
+  return implicitReceiverNames(rf.receivers, getAt(viewData.value, [...fp, "receivers"]) ?? [],
+    rf.direction === "rx" && fp[2] === "devices" ? getAt(data.value, fp.slice(0, 4))?.name ?? null : null);
 });
-function addReceiver(name: string) {
-  if (!framePath.value) return;
-  void actions.apply([{ op: "set", path: [...framePath.value, "receivers"], value: [...writtenReceivers.value, name] }]);
+const receiverChoices = computed(() => {
+  const choices = [...formCtx.value.devices];
+  for (const name of writtenReceivers.value)
+    if (!choices.some(d => d.name === name)) choices.push({ name, label: name });
+  const fp = framePath.value;
+  const devices: any[] = fp ? getAt(data.value, [...fp.slice(0, 2), "devices"]) ?? [] : [];
+  return choices.filter(d => d.name !== route.value?.sender?.name && !implicitReceivers.value.includes(d.name))
+    .map(d => { const i = devices.findIndex(x => x.name === d.name); return { ...d, path: i >= 0 && fp ? [...fp.slice(0, 2), "devices", i] : null }; });
+});
+const allReceiversChecked = computed(() => receiverChoices.value.length > 0 &&
+  receiverChoices.value.every(d => writtenReceivers.value.includes(d.name)));
+const someReceiversChecked = computed(() => !allReceiversChecked.value &&
+  receiverChoices.value.some(d => writtenReceivers.value.includes(d.name)));
+function setReceiverSelection(chosen: string[]) {
+  if (!framePath.value || structureEditBlocked.value) return;
+  void queueEditorOps(receiverOps(framePath.value, writtenReceivers.value, chosen,
+    implicitReceivers.value, route.value?.sender?.name ?? null));
+}
+function toggleReceiver(name: string, on: boolean) {
+  const chosen = new Set(writtenReceivers.value);
+  if (on) chosen.add(name); else chosen.delete(name);
+  setReceiverSelection([...chosen]);
+}
+function toggleAllReceivers(on: boolean) {
+  setReceiverSelection(on ? receiverChoices.value.map(d => d.name) : []);
 }
 
 // Existing-frame assignment dialog: one transaction for all selected frames.
@@ -1179,31 +1220,49 @@ async function setSelector(e: Event) {
               <SepText :text="route.sender.label" />
             </a>
             <span v-else class="cap-seg plain muted">{{ t("Sender") }}: {{ t("outside the map") }}</span>
-            <button type="button" class="cap-seg rx" :title="t('Receivers')" aria-haspopup="menu" :aria-expanded="receiversMenu"
+            <button type="button" class="cap-seg rx" :title="t('Receivers')" :aria-expanded="receiversMenu"
                     @click.stop="receiversMenu = !receiversMenu">
               <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M5 8h8.5M10 4.5 13.5 8 10 11.5" /></svg>
               {{ receiversLabel }}
               <svg class="i chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
             </button>
           </div>
-          <div v-if="receiversMenu" class="cap-menu" role="menu">
+          <div v-if="receiversMenu" class="cap-menu" role="group" :aria-label="t('Receivers')">
             <h6>{{ t("Receives this frame") }}</h6>
-            <div v-for="r in route?.receivers ?? []" :key="r.name" class="cap-item">
-              <a role="menuitem" @click="r.path && actions.select(r.path); receiversMenu = false">{{ r.label }}</a>
+            <div v-for="r in (route?.receivers ?? []).filter(x => implicitReceivers.includes(x.name))" :key="r.name" class="cap-item">
+              <a @click="r.path && actions.select(r.path); receiversMenu = false">{{ r.label }}</a>
+              <span class="muted">{{ t("Implicit receiver") }}</span>
               <button v-if="!readonly && framePath && canDetachFrame(framePath,'rx',r.name)" type="button" class="icon danger"
-                      :title="t('Stop receiving (remove from receivers)')" :aria-label="t('Stop receiving (remove from receivers)')"
-                      @click.stop="confirmDetach(framePath!,'rx',r.name)">
-                <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
+                      :disabled="atomicBlocked" :title="t('Stop receiving (remove from receivers)')"
+                      :aria-label="t('Stop receiving (remove from receivers)')" @click.stop="confirmDetach(framePath!,'rx',r.name)">
+                <Icon name="close" />
               </button>
             </div>
-            <p v-if="!route?.receivers.length" class="muted cap-empty">{{ t("no receivers") }}</p>
-            <template v-if="!readonly && receiverCandidates.length">
+            <template v-if="!readonly && receiverChoices.length">
               <h6 class="cap-add">{{ t("Add receiver") }}</h6>
-              <a v-for="d in receiverCandidates" :key="d.name" role="menuitem" class="cap-item add"
-                 @click="addReceiver(d.name)">
-                <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" /></svg>{{ d.label }}
-              </a>
+              <label class="cap-item">
+                <input type="checkbox" :checked="allReceiversChecked" :indeterminate.prop="someReceiversChecked"
+                       :disabled="structureEditBlocked" @change="toggleAllReceivers(($event.target as HTMLInputElement).checked)" />
+                {{ t("Select all receivers") }}
+              </label>
+              <div v-for="d in receiverChoices" :key="d.name" class="cap-item">
+                <label>
+                  <input type="checkbox" :checked="writtenReceivers.includes(d.name)" :disabled="structureEditBlocked"
+                         @change="toggleReceiver(d.name, ($event.target as HTMLInputElement).checked)" />
+                  {{ d.label }}
+                </label>
+                <button v-if="d.path && writtenReceivers.includes(d.name)" type="button" class="icon"
+                        :title="t('Open')" :aria-label="t('Open')" @click.stop="d.path && actions.select(d.path); receiversMenu = false">
+                  <Icon name="chevr" />
+                </button>
+              </div>
             </template>
+            <template v-else-if="readonly">
+              <div v-for="r in (route?.receivers ?? []).filter(x => !implicitReceivers.includes(x.name))" :key="r.name" class="cap-item">
+                <a @click="r.path && actions.select(r.path); receiversMenu = false">{{ r.label }}</a>
+              </div>
+            </template>
+            <p v-if="!route?.receivers.length && (readonly || !receiverChoices.length)" class="muted cap-empty">{{ t("no receivers") }}</p>
           </div>
         </div>
         <div v-else-if="hubCapsule" class="cap-wrap">
@@ -1321,7 +1380,7 @@ async function setSelector(e: Event) {
         </span>
       </h3>
       <SdoFrame v-if="isSdoFrame" :direction="frameData.canopen" :frame="rframe" :palette="store.state.palette" />
-      <BitGrid v-else :frame="rframe" :view="layoutView" :selected="path" :palette="store.state.palette" :readonly="readonly" :objects="canopen"
+      <BitGrid v-else :frame="rframe" :view="layoutView" :selected="path" :palette="store.state.palette" :readonly="atomicBlocked" :objects="canopen"
                v-model:mux-value="muxValue" :synthetic="synthName" @synthetic="synthName = $event"
                @select="selectLayoutNode" @create="onCreate" @layout="onLayout" @flag="onFlag" />
     </section>
@@ -1398,13 +1457,13 @@ async function setSelector(e: Event) {
     <ValueTable v-else-if="showValues && !boundStructure" class="card" :path="path" :values="node?.values" :hex="node?.value_format === 'hex'"
                 :readonly="readonly" :diags="diags">
       <template #actions>
-        <StructureImport v-if="!readonly" :options="structureOptions" @pick="bindStructure" />
+        <StructureImport v-if="!atomicBlocked" :options="structureOptions" @pick="bindStructure" />
       </template>
     </ValueTable>
     <FlagsTable v-if="showFlags && !boundStructure" class="card" :path="path" :flags="node?.flags" :readonly="readonly" :diags="diags"
                 :field-length="rsignal?.bit_length ?? null">
       <template #actions>
-        <StructureImport v-if="!readonly" :options="structureOptions" @pick="bindStructure" />
+        <StructureImport v-if="!atomicBlocked" :options="structureOptions" @pick="bindStructure" />
       </template>
     </FlagsTable>
 
@@ -1581,13 +1640,13 @@ async function setSelector(e: Event) {
             <template v-if="sec.custom === 'position' && rsignal">
               <label class="field half" :class="worstLevel([...wholeDiags, ...startDiags])">
                 <span class="field-label"><HelpTip :text="describe('signal', 'start_bit') ?? ''" />{{ t("Start bit (LSB)") }}</span>
-                <input class="mono" :value="rsignal.start_bit" :readonly="readonly || rsignal.synthetic" @change="setLayout('start_bit', $event)" />
+                <input class="mono" :value="rsignal.start_bit" :readonly="atomicBlocked || rsignal.synthetic" @change="setLayout('start_bit', $event)" />
                 <span v-if="inputErrors.start_bit" class="field-msg error">{{ inputErrors.start_bit }}</span>
                 <span v-for="d in startDiags" :key="d.code + d.message" class="field-msg" :class="d.level">{{ d.message }}</span>
               </label>
               <label class="field half" :class="worstLevel([...wholeDiags, ...lengthDiags])">
                 <span class="field-label"><HelpTip :text="describe('signal', 'bit_length') ?? ''" />{{ t("Length, bits") }}</span>
-                <input class="mono" :value="rsignal.bit_length" :readonly="readonly || rsignal.synthetic" @change="setLayout('bit_length', $event)" />
+                <input class="mono" :value="rsignal.bit_length" :readonly="atomicBlocked || rsignal.synthetic" @change="setLayout('bit_length', $event)" />
                 <span v-if="inputErrors.bit_length" class="field-msg error">{{ inputErrors.bit_length }}</span>
                 <span v-for="d in [...wholeDiags, ...lengthDiags]" :key="d.code + d.message" class="field-msg" :class="d.level">{{ d.message }}</span>
               </label>
@@ -1604,7 +1663,7 @@ async function setSelector(e: Event) {
             <template v-if="sec.custom === 'transmission'">
               <label class="field" :class="txCyclic ? '' : worstLevel(txDiags)">
                 <span class="field-label"><HelpTip :text="UI_HELP.mode" />{{ t("Transmission") }}</span>
-                <select :value="txMode" :disabled="readonly" @change="setMode">
+                <select :value="txMode" :disabled="structureEditBlocked" @change="setMode">
                   <option value="">{{ t("not set") }}</option>
                   <option value="cyclic">{{ t("cyclic") }}</option>
                   <option value="cyclic_event">{{ t("cyclic and on event") }}</option>
@@ -1617,7 +1676,7 @@ async function setSelector(e: Event) {
               </label>
               <label v-if="txCyclic" class="field half" :class="worstLevel(txDiags)">
                 <span class="field-label"><HelpTip :text="describe('frame', 'cycle_ms') ?? ''" />{{ t("Period, ms") }}</span>
-                <input class="mono" :value="txCycle ?? ''" :readonly="readonly" @change="setCycle" />
+                <input class="mono" :value="txCycle ?? ''" :readonly="structureEditBlocked" @change="setCycle" />
                 <span v-if="inputErrors.cycle_ms" class="field-msg error">{{ inputErrors.cycle_ms }}</span>
                 <span v-for="d in txDiags" :key="d.code + d.message" class="field-msg" :class="d.level">{{ d.message }}</span>
               </label>
@@ -1625,15 +1684,15 @@ async function setSelector(e: Event) {
 
             <FieldInput v-for="def in sec.fields" :key="path.join('/') + def.key" :def="def" :value="shownValue(def)"
                         :options="def.shownOptions" :path="fieldPath(def)" :required="def.isRequired"
-                        :diags="fieldDiags(def)" :readonly="readonly"
+                        :diags="fieldDiags(def)" :readonly="isQueuedProperty(kind, def.key) ? structureEditBlocked : atomicBlocked"
                         :placeholder="placeholderFor(def)"
                         @commit="(v, at) => commit(def, v, at)" />
             <label v-if="standaloneSA && sec.fields.some(f => f.key === 'pgn')" class="field half">
               <span class="field-label">{{ t("Source address (SA)") }}</span>
-              <input class="mono" :value="hex((rframe?.can_id ?? 0) & 255, 2)" :readonly="readonly" @change="setStandaloneSA" />
+              <input class="mono" :value="hex((rframe?.can_id ?? 0) & 255, 2)" :readonly="atomicBlocked" @change="setStandaloneSA" />
             </label>
             <div v-if="kind === 'signal' && sec.fields.some(f => f.key === 'min')" class="field wide">
-              <button type="button" :disabled="readonly || !calculatedRange" @click="applyCalculatedRange">{{ t("Calculate minimum and maximum") }}</button>
+              <button type="button" :disabled="structureEditBlocked || !calculatedRange" @click="applyCalculatedRange">{{ t("Calculate minimum and maximum") }}</button>
               <span class="field-hint">{{ t("Full representable physical range; reserved and invalid codes are not excluded.") }}</span>
             </div>
           </div>
@@ -1652,7 +1711,7 @@ async function setSelector(e: Event) {
           <div v-show="!accordion || isOpen('Multiplexing')" class="form-grid">
             <label class="field">
               <span class="field-label"><HelpTip :text="UI_HELP.mux" />{{ t("Selector (mux)") }}</span>
-              <select :value="muxControl.selector" :disabled="readonly" @change="setSelector">
+              <select :value="muxControl.selector" :disabled="atomicBlocked" @change="setSelector">
                 <option value="">{{ t("off — no multiplexing") }}</option>
                 <option v-for="o in muxControl.options" :key="o.key" :value="o.key">{{ o.label }}</option>
               </select>

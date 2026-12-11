@@ -1,6 +1,7 @@
 // Global state of the editor.
 
-import { computed, nextTick, reactive } from "vue";
+import { computed, nextTick, reactive, shallowRef } from "vue";
+import { projectEdits, SetEditQueue, type EditStamp, type QueuedEdit } from "./editQueue";
 import { api, setActiveSession, ApiError, connectEvents } from "./api";
 import { t, uiLanguage } from "./i18n";
 import type { CopiedFrame } from "./frameClipboard";
@@ -38,6 +39,8 @@ export const store = reactive({
   frameClipboard: [] as CopiedFrame[],
   tab: "editor" as "editor" | "yaml",
   busy: false,
+  queueSending: false,
+  editBarrier: false,
   online: true,
   fileChangedBanner: false,
   toasts: [] as Toast[],
@@ -172,8 +175,85 @@ function accept(s: State): void {
   }
 }
 
+const queuedEdits = shallowRef<QueuedEdit[]>([]);
+const queuedStamp = shallowRef<EditStamp | null>(null);
+let acknowledgedState: State | null = null;
+export const hasQueuedEdits = computed(() => queuedEdits.value.length > 0);
+export const hasUnsavedEdits = computed(() => !!store.state?.dirty || hasQueuedEdits.value);
+export const editorViewData = computed(() => {
+  const stamp = queuedStamp.value;
+  const current = store.state;
+  return stamp && current && stamp.session === current.session_id && stamp.version === current.version
+    ? projectEdits(viewData.value, queuedEdits.value) : viewData.value;
+});
+export const structureViewData = editorViewData;
+export const hasFlagListEdits = computed(() => queuedEdits.value.some(op =>
+  (op.op === "insert" || op.op === "remove") &&
+  (op.path.at(-1) === "flags" || op.path.at(-2) === "flags")));
+export const structureEditBlocked = computed(() => !store.state || store.state.readonly || store.editBarrier ||
+  (store.busy && !store.queueSending));
+
+const staleEditMessage = () => t("The document changed before the pending edits could be applied.");
+const busyEditMessage = () => t("The editor is busy. Please retry the operation.");
+const editQueue = new SetEditQueue<QueuedEdit>(async (stamp, ops) => {
+  const current = store.state;
+  if (store.busy || !current || current.session_id !== stamp.session || current.version !== stamp.version)
+    throw new Error("stale-edit");
+  store.queueSending = true;
+  store.busy = true;
+  try {
+    const s = await api.ops(ops, stamp.version);
+    if (s.session_id !== stamp.session || store.state?.session_id !== stamp.session) throw new Error("stale-edit");
+    acknowledgedState = s;
+    return { session: s.session_id, version: s.version };
+  } catch (error) {
+    // A network failure is ambiguous; refresh the authoritative state, never replay blindly.
+    try {
+      const latest = await api.state();
+      if (store.state?.session_id === stamp.session && latest.session_id === stamp.session) accept(latest);
+    } catch { /* keep the last confirmed state when disconnected */ }
+    throw error;
+  } finally {
+    store.queueSending = false;
+    store.busy = false;
+  }
+}, (ops, stamp) => {
+  if (acknowledgedState) {
+    const state = acknowledgedState;
+    acknowledgedState = null;
+    accept(state);
+  }
+  queuedStamp.value = stamp;
+  queuedEdits.value = ops;
+}, error => toast(t("Pending edits could not be applied: {error}", {
+  error: error instanceof Error && error.message === "stale-edit" ? staleEditMessage() :
+    error instanceof Error ? error.message : String(error),
+})));
+
+export function queueEditorOps(ops: Op[]): Promise<boolean> {
+  const s = store.state;
+  if (!s || structureEditBlocked.value || !ops.every((op): op is QueuedEdit =>
+    op.op === "set" || op.op === "remove" || op.op === "insert" || op.op === "rename_key")) {
+    toast(busyEditMessage());
+    return Promise.resolve(false);
+  }
+  return editQueue.enqueue({ session: s.session_id, version: s.version }, ops);
+}
+export const queueStructureOps = queueEditorOps;
+
+/** Barrier for save, undo, file switches and other non-queued operations. */
+export async function flushQueuedEdits(): Promise<boolean> {
+  if (store.editBarrier) return false;
+  if (!editQueue.active) return true;
+  store.editBarrier = true;
+  try { return await editQueue.flush(); }
+  finally { store.editBarrier = false; }
+}
+
 async function run(fn: () => Promise<State>, okText?: string): Promise<boolean> {
-  if(store.busy) return false;
+  if (!(await flushQueuedEdits()) || store.busy || editQueue.active) {
+    toast(busyEditMessage()); return false;
+  }
   store.busy = true;
   try {
     accept(await fn());
@@ -209,7 +289,7 @@ function acceptSession(r: SessionResult): void {
 /** An operation that changes the file; with unsaved edits it asks what to do with them. */
 async function switchFile(fn: (force: boolean) => Promise<SessionResult>, okText?: string): Promise<boolean> {
   // A draft typed in the YAML tab goes to the server first, so it counts as an unsaved edit
-  if (store.busy || !(await actions.flushYaml())) return false;
+  if (!(await flushQueuedEdits()) || store.busy || !(await actions.flushYaml()) || store.busy) return false;
   store.busy = true;
   try {
     try {
@@ -283,7 +363,7 @@ export const previousEditorView = computed(() => store.state?.data && store.tab=
 
 export const actions = {
   load: async () => {
-    if(store.busy) return;
+    if (!(await flushQueuedEdits()) || store.busy) return;
     store.busy=true;
     try {
       const meta = await api.meta();
@@ -343,9 +423,10 @@ export const actions = {
   /** Restart into the downloaded version. `save`: true saves the map first, false drops its unsaved changes,
    * null: nothing is unsaved. The window closes by itself and the installer starts when it is closed. */
   applyUpdate: async (save: boolean | null) => {
+    if (!(await flushQueuedEdits()) || store.busy) return;
     if (save) {
       await actions.save();
-      if (store.state?.dirty || yamlLocal.value) return;   // not saved (a conflict, an error): do not restart
+      if (hasUnsavedEdits.value || yamlLocal.value) return;   // not saved (a conflict, an error): do not restart
     }
     try {
       await api.updateApply();
@@ -407,25 +488,35 @@ export const actions = {
     return ok;
   },
   saveAs: async (path: string, overwrite = false): Promise<boolean> => {
+    if (!(await flushQueuedEdits()) || store.busy || !(await actions.flushYaml()) || store.busy) return false;
+    store.busy = true;
     try {
       acceptSession(await api.saveAs(path, overwrite));
       toast(t("Saved"), "info");
       return true;
     } catch (e) {
-      if (e instanceof ApiError && e.code === "exists" && (await askOverwrite(e.message))) {
-        return actions.saveAs(path, true);
-      }
-      if (!(e instanceof ApiError && e.code === "exists")) toast(e instanceof Error ? e.message : String(e));
+      if (e instanceof ApiError && e.code === "exists") {
+        store.busy = false;
+        if (await askOverwrite(e.message)) return actions.saveAs(path, true);
+      } else toast(e instanceof Error ? e.message : String(e));
       return false;
-    }
+    } finally { store.busy = false; }
   },
   closeFile: () => switchFile((force) => api.close(force)),
-  apply: (ops: Op[]) => {
+  apply: (ops: Op[], expected?: EditStamp) => {
     if (store.state?.readonly) {
       toast(t("Read-only mode"));
       return Promise.resolve(false);
     }
-    return run(() => api.ops(ops));
+    // Arbitrary edits can have been planned from stale indices or complete objects. Do not silently rebase them.
+    if (editQueue.active || store.editBarrier) {
+      toast(busyEditMessage()); return Promise.resolve(false);
+    }
+    return run(() => {
+      if (expected && (store.state?.session_id !== expected.session || store.state?.version !== expected.version))
+        throw new Error(staleEditMessage());
+      return api.ops(ops, expected?.version);
+    });
   },
   /** A new device of a bus in a file of its own, which the map includes (one undo step; Save writes both). */
   addDeviceFile: (bus: Path, device: Record<string, unknown>, file: string) => {
@@ -465,6 +556,7 @@ export const actions = {
   },
   setTab: async (tab: "editor" | "yaml") => {
     if (tab === store.tab) return;
+    if (!(await flushQueuedEdits()) || store.busy) return;
     if (tab === "editor" && !(await actions.flushYaml())) return;
     // The YAML tab opens on the file the selected node is written in
     if (tab === "yaml" && store.state?.data) store.yamlFile = fileOf(store.selected);
@@ -473,6 +565,7 @@ export const actions = {
   /** Show the text of a file of the map in the YAML tab (null: the map), at a line; the draft of the file shown
    * before is applied first. */
   openYaml: async (file: string | null, line: number | null = null): Promise<boolean> => {
+    if (!(await flushQueuedEdits()) || store.busy) return false;
     if (file !== store.yamlFile) {
       if (!(await actions.flushYaml())) return false;
       store.yamlFile = file;
@@ -485,6 +578,7 @@ export const actions = {
   redo: () => run(api.redo),
   /** Reload the file from disk; `ask`: ask if there are unsaved edits (they and the undo history are lost). */
   reload: async (ask = true) => {
+    if (!(await flushQueuedEdits()) || store.busy) return false;
     const unsaved = !!store.state?.dirty || yamlLocal.value;
     if (ask && unsaved && (await askUser(t("Reload from disk"),
       t("Reload the file from disk? Unsaved changes will be lost."),
@@ -494,8 +588,9 @@ export const actions = {
     return run(api.reload, t("Reloaded from disk"));
   },
   save: async (force = false): Promise<void> => {
-    if (store.busy) return;
+    if (!(await flushQueuedEdits()) || store.busy) return;
     if (!force && !(await actions.flushYaml())) return;
+    if (store.busy) return;
     store.busy = true;
     try {
       accept(await api.save(force));
@@ -517,6 +612,9 @@ export const actions = {
   /** via: the receiving device if the frame is selected through the link to it in the tree; sender: the sending
    * device if through the link under it (the frame is described at its receiver). */
   select: (p: Path, via: string | null = null, sender: string | null = null) => {
+    if (hasFlagListEdits.value && p.includes("flags")) {
+      toast(busyEditMessage()); return;
+    }
     const before=currentView();
     if (!sameView(before,{path:p,via,sender})) {
       navigationSerial++;
@@ -536,6 +634,7 @@ export const actions = {
     if(store.busy || store.tab!=="editor" || !store.state?.data) return;
     const previous=previousEditorView.value;
     if(!previous) return;
+    if (hasFlagListEdits.value && previous.view.path.includes("flags")) { toast(busyEditMessage()); return; }
     const serial=++navigationSerial,session=store.state.session_id;
     const {view,index}=previous;
     store.viewHistory=store.viewHistory.slice(0,index);
@@ -590,6 +689,7 @@ export const actions = {
     }, t("Version {rev} is open in the editor. Save the map to keep it, or undo (Ctrl+Z).", { rev })),
   /** A git operation (commit, tag, push, pull): updates the git state, errors show as a toast. */
   git: async (fn: () => Promise<GitStatus>, okText: string): Promise<boolean> => {
+    if (!(await flushQueuedEdits()) || store.busy) return false;
     store.busy = true;
     try {
       store.git = await fn();
@@ -719,6 +819,6 @@ export function installShortcuts(): void {
   });
   window.addEventListener("beforeunload", (e) => {
     // An edit not saved yet, or a YAML draft not applied yet
-    if (store.state?.dirty || yamlLocal.value || store.meta?.documents?.some(d=>d.dirty)) e.preventDefault();
+    if (hasUnsavedEdits.value || yamlLocal.value || store.meta?.documents?.some(d=>d.dirty)) e.preventDefault();
   });
 }

@@ -80,6 +80,30 @@ export interface Included {
   local?: Path;
 }
 
+export interface NameConflictOccurrence {
+  node: Path;
+  label: string;
+  value: string;
+  source_id: string | null;
+}
+export interface NameConflictSource {
+  id: string;
+  name: string;
+  node: Path;
+  label: string;
+  value: string;
+  file: string | null;
+  line: number | null;
+}
+export interface NameConflict {
+  key: string;
+  preferred: string;
+  variants: { name: string; valid: boolean; occurrences: NameConflictOccurrence[] }[];
+  sources: NameConflictSource[];
+  unresolved: number;
+  duplicate: boolean;
+}
+
 export interface State {
   file: string;
   path: string;
@@ -106,6 +130,7 @@ export interface State {
   /** Texts of the included files (relative to the map), for the YAML tab. */
   parts?: Record<string, string>;
   diagnostics: Diagnostic[];
+  name_conflicts?: NameConflict[];
   palette: string[];
   /** Reference of units: pairs of symbols [ru, en]. */
   units: Array<[string, string]>;

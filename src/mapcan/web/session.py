@@ -22,6 +22,7 @@ from ..upgrade import upgrade_data
 from ..validate import bus_load_note, bus_load_text, check
 from .devicefile import device_file_target, device_file_text, exclude_ops, include_ops, named_after_file, part_is_empty
 from .yamlops import OpError, apply_ops, device_rename_ops, dump, make_yaml, merge_text, plain
+from .name_conflicts import name_conflict_details
 
 HISTORY_LIMIT = 200
 
@@ -500,6 +501,11 @@ class EditorSession:
 
     def state(self) -> dict[str, Any]:
         with self.lock:
+            data = upgrade_data(plain(self.doc)) if self.doc is not None else None
+            conflicts = []
+            if self.map and "name-inconsistent" in self._report.codes():
+                written = self._result.merged if self._result.merged is not None else data
+                conflicts = name_conflict_details(self.map, written, self._result.source, self._rel)
             return {
                 "file": self.path.name,
                 "path": str(self.path),
@@ -516,7 +522,8 @@ class EditorSession:
                 "text": self.text,
                 # Deprecated keys under their current names and the encodings of format version 2: the editors
                 # know only those (see upgrade.py)
-                "data": upgrade_data(plain(self.doc)) if self.doc is not None else None,
+                "data": data,
+                "name_conflicts": conflicts,
                 "resolved": resolved_view(self.map) if self.map else None,
                 **self._included(),
                 "diagnostics": self._diag_dicts(self._result, self._report),
