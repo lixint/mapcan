@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { implicitReceiverNames, isQueuedProperty, receiverOps, visibleReceiverNames } from "../src/editorBatch";
+import { editLocalizedText, implicitReceiverNames, isQueuedProperty, receiverOps, visibleReceiverNames } from "../src/editorBatch";
 import { projectEdits, compactEdits } from "../src/editQueue";
 import type { Path } from "../src/types";
 
@@ -22,13 +22,23 @@ describe("receiver and property batching", () => {
     ]);
   });
   it("does not enqueue protocol identity, layout or encoding changes", () => {
-    for (const key of ["id", "pgn", "priority", "destination", "sender", "extended", "length", "name"])
+    for (const key of ["id", "pgn", "priority", "destination", "sender", "extended", "name"])
       expect(isQueuedProperty("frame", key)).toBe(false);
     for (const key of ["encoding", "byte_order", "start_bit", "bit_length", "name"])
       expect(isQueuedProperty("signal", key)).toBe(false);
     for (const key of ["factor", "offset", "min", "max", "initial", "unit", "description"])
       expect(isQueuedProperty("signal", key)).toBe(true);
-    for (const key of ["cycle_ms", "trigger", "inhibit_ms", "timeout_ms", "receivers", "description"])
+    for (const key of ["cycle_ms", "trigger", "inhibit_ms", "timeout_ms", "receivers", "description", "length"])
       expect(isQueuedProperty("frame", key)).toBe(true);
+  });
+});
+
+describe("localized table text", () => {
+  it("keeps other translations while changing or clearing the current language", () => {
+    const old = { en: "Fault", zh: "故障", ru: "Ошибка" };
+    expect(editLocalizedText(old, "zh", "报警")).toEqual({ en: "Fault", zh: "报警", ru: "Ошибка" });
+    expect(editLocalizedText(old, "zh", "")).toEqual({ en: "Fault", ru: "Ошибка" });
+    expect(old.zh).toBe("故障");
+    expect(editLocalizedText({ zh: "故障" }, "zh", "")).toBeNull();
   });
 });

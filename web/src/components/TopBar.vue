@@ -14,6 +14,7 @@ type Menu = "file" | "export" | "git" | "save" | "update" | "user" | "more";
 const menu = ref<Menu | null>(null);
 const theme = ref<string>(localStorage.getItem("mapcan-theme") ?? "auto");
 const hasMap = computed(() => !!store.state);
+const exportBlocked = computed(() => hasQueuedEdits.value || store.busy || store.editBarrier);
 const appendFrameTiming = ref(false);
 const pdfTitle = computed(() => store.pdfTemplates.find((x) => x.name === store.pdfTemplate)?.title ?? "");
 
@@ -317,10 +318,10 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="menu opt-export">
-        <button class="ob" :title="t('Export')" @click.stop="toggle('export')">
+        <button class="ob" :title="t('Export')" :disabled="exportBlocked" @click.stop="toggle('export')">
           <Icon name="export" /><span class="exp-label">{{ t("Export") }}</span><Icon name="chev" class="chev" />
         </button>
-        <div v-if="menu === 'export'" class="dropdown export-menu" @click="menu = null">
+        <div v-if="menu === 'export' && !exportBlocked" class="dropdown export-menu" @click="menu = null">
           <div class="dd-head"><div class="dd-ctx"><b>{{ t("Export") }}</b></div></div>
           <label class="dd-lang" @click.stop>
             {{ t("Language") }}
@@ -498,7 +499,7 @@ onBeforeUnmount(() => {
           <Icon v-if="store.tab === 'yaml'" name="check" /><span v-else class="gap" />YAML</button>
         <div class="dd-sep" />
         <button class="dd-icon" @click.stop="menu = null; toggle('git')"><Icon name="branch" />Git</button>
-        <button class="dd-icon" @click.stop="menu = null; toggle('export')"><Icon name="export" />{{ t("Export") }}</button>
+        <button class="dd-icon" :disabled="exportBlocked" @click.stop="menu = null; toggle('export')"><Icon name="export" />{{ t("Export") }}</button>
         <button class="dd-icon" @click.stop="menu = null; toggle('user')"><Icon name="user" />{{ t("Profile") }}</button>
       </div>
     </div>

@@ -2,7 +2,8 @@
 import Icon from "./Icon.vue";
 // Table of enum values: value, name, description. Writes values[key] with set/rename_key operations.
 import { computed } from "vue";
-import { editorViewData, queueEditorOps, structureEditBlocked, toast } from "../store";
+import { editorViewData, lang, queueEditorOps, structureEditBlocked, toast } from "../store";
+import { editLocalizedText } from "../editorBatch";
 import { parseInteger } from "@mapcan/forms";
 import { getAt, nextFreeKey, startsWith, txt } from "../model";
 import type { Diagnostic, Op, Path } from "../types";
@@ -35,7 +36,7 @@ const rows = computed<Row[]>(() =>
       return {
         key, num: Number(key), raw,
         name: o ? String(o.name ?? "") : String(raw ?? ""),
-        description: o ? txt(o.description) : "",
+        description: o ? txt(o.description, lang.value) : "",
       };
     })
     .sort((a, b) => a.num - b.num),
@@ -55,7 +56,7 @@ function setValue(r: Row, e: Event) {
   const s = (e.target as HTMLInputElement).value.trim();
   let n = NaN;
   try { n = parseInteger(s); } catch { /* the previous value is put back below */ }
-  if (!Number.isInteger(n)) {
+  if (!Number.isSafeInteger(n)) {
     (e.target as HTMLInputElement).value = fmt(r.num);
     return;
   }
@@ -76,21 +77,17 @@ function setEntry(r: Row, field: "name" | "description", e: Event) {
   if (!Object.hasOwn(values, r.key)) return;
   const raw = values[r.key];
   const old = raw && typeof raw === "object" ? { ...(raw as Record<string, unknown>) } : {};
-  const previousName = String(typeof raw === "object" && raw !== null ? old.name ?? "" : raw ?? "");
-  const previousDescription = txt(old.description);
-  const name = field === "name" ? v : previousName;
-  const description = field === "description" ? v : previousDescription;
-  if (name === previousName && description === previousDescription) return;
-  let value: unknown;
-  if (description || (old.description && typeof old.description === "object")) {
-    const desc = old.description && typeof old.description === "object"
-      ? { ...(old.description as Record<string, string>), ru: description }
-      : description;
-    value = { ...old, name, description: desc || undefined };
-  } else {
-    value = Object.keys(old).some((k) => k !== "name" && k !== "description") ? { ...old, name } : name;
+  const isObject = !!raw && typeof raw === "object" && !Array.isArray(raw);
+  const previousName = String(isObject ? old.name ?? "" : raw ?? "");
+  const entryPath = [...props.path, "values", r.key];
+  if (field === "name") {
+    if (!v) { (e.target as HTMLInputElement).value = previousName; return; }
+    if (v !== previousName) apply([{ op: "set", path: isObject ? [...entryPath, "name"] : entryPath, value: v }]);
+    return;
   }
-  apply([{ op: "set", path: [...props.path, "values", r.key], value }]);
+  if (v === txt(old.description, lang.value)) return;
+  if (isObject) apply([{ op: "set", path: [...entryPath, "description"], value: editLocalizedText(old.description, lang.value, v) }]);
+  else if (v) apply([{ op: "set", path: entryPath, value: { name: previousName, description: v } }]);
 }
 
 function add() {

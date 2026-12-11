@@ -263,7 +263,7 @@ async function changeBusProtocol(bp: Path, value: unknown) {
 function commit(def: FieldDef, value: unknown, at?: Path) {
   const target = at ? at.slice(0, -def.key.split(".").length) : path.value;
   if (isQueuedProperty(nodeKind(target), def.key)) {
-    if (!getAt(data.value, target)) return;
+    if (!getAt(data.value, target) || structureEditBlocked.value) return;
     if (def.key === "receivers") {
       const rf = resolvedFrames.value.get(pathKey(target));
       const current = getAt(data.value, [...target, "receivers"]) ?? [];
@@ -759,7 +759,10 @@ const receiverChoices = computed(() => {
   const choices = [...formCtx.value.devices];
   for (const name of writtenReceivers.value)
     if (!choices.some(d => d.name === name)) choices.push({ name, label: name });
-  return choices.filter(d => d.name !== route.value?.sender?.name && !implicitReceivers.value.includes(d.name));
+  const fp = framePath.value;
+  const devices: any[] = fp ? getAt(data.value, [...fp.slice(0, 2), "devices"]) ?? [] : [];
+  return choices.filter(d => d.name !== route.value?.sender?.name && !implicitReceivers.value.includes(d.name))
+    .map(d => { const i = devices.findIndex(x => x.name === d.name); return { ...d, path: i >= 0 && fp ? [...fp.slice(0, 2), "devices", i] : null }; });
 });
 const allReceiversChecked = computed(() => receiverChoices.value.length > 0 &&
   receiverChoices.value.every(d => writtenReceivers.value.includes(d.name)));
@@ -1218,17 +1221,17 @@ async function setSelector(e: Event) {
               <SepText :text="route.sender.label" />
             </a>
             <span v-else class="cap-seg plain muted">{{ t("Sender") }}: {{ t("outside the map") }}</span>
-            <button type="button" class="cap-seg rx" :title="t('Receivers')" aria-haspopup="menu" :aria-expanded="receiversMenu"
+            <button type="button" class="cap-seg rx" :title="t('Receivers')" :aria-expanded="receiversMenu"
                     @click.stop="receiversMenu = !receiversMenu">
               <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M5 8h8.5M10 4.5 13.5 8 10 11.5" /></svg>
               {{ receiversLabel }}
               <svg class="i chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
             </button>
           </div>
-          <div v-if="receiversMenu" class="cap-menu" role="menu">
+          <div v-if="receiversMenu" class="cap-menu" role="group" :aria-label="t('Receivers')">
             <h6>{{ t("Receives this frame") }}</h6>
             <div v-for="r in (route?.receivers ?? []).filter(x => implicitReceivers.includes(x.name))" :key="r.name" class="cap-item">
-              <a role="menuitem" @click="r.path && actions.select(r.path); receiversMenu = false">{{ r.label }}</a>
+              <a @click="r.path && actions.select(r.path); receiversMenu = false">{{ r.label }}</a>
               <span class="muted">{{ t("Implicit receiver") }}</span>
               <button v-if="!readonly && framePath && canDetachFrame(framePath,'rx',r.name)" type="button" class="icon danger"
                       :disabled="atomicBlocked" :title="t('Stop receiving (remove from receivers)')"
@@ -1242,15 +1245,21 @@ async function setSelector(e: Event) {
                        :disabled="structureEditBlocked" @change="toggleAllReceivers(($event.target as HTMLInputElement).checked)" />
                 {{ t("Select all receivers") }}
               </label>
-              <label v-for="d in receiverChoices" :key="d.name" class="cap-item">
-                <input type="checkbox" :checked="writtenReceivers.includes(d.name)" :disabled="structureEditBlocked"
-                       @change="toggleReceiver(d.name, ($event.target as HTMLInputElement).checked)" />
-                {{ d.label }}
-              </label>
+              <div v-for="d in receiverChoices" :key="d.name" class="cap-item">
+                <label>
+                  <input type="checkbox" :checked="writtenReceivers.includes(d.name)" :disabled="structureEditBlocked"
+                         @change="toggleReceiver(d.name, ($event.target as HTMLInputElement).checked)" />
+                  {{ d.label }}
+                </label>
+                <button v-if="d.path && writtenReceivers.includes(d.name)" type="button" class="icon"
+                        :title="t('Open')" :aria-label="t('Open')" @click.stop="actions.select(d.path); receiversMenu = false">
+                  <Icon name="chevr" />
+                </button>
+              </div>
             </template>
             <template v-else-if="readonly">
               <div v-for="r in (route?.receivers ?? []).filter(x => !implicitReceivers.includes(x.name))" :key="r.name" class="cap-item">
-                <a role="menuitem" @click="r.path && actions.select(r.path); receiversMenu = false">{{ r.label }}</a>
+                <a @click="r.path && actions.select(r.path); receiversMenu = false">{{ r.label }}</a>
               </div>
             </template>
             <p v-if="!route?.receivers.length && (readonly || !receiverChoices.length)" class="muted cap-empty">{{ t("no receivers") }}</p>

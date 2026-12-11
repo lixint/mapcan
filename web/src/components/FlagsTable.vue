@@ -2,7 +2,8 @@
 import Icon from "./Icon.vue";
 // Flags of a bit field: bit, length, name, description. Flags ticked in the first column move together by a bit (#150).
 import { computed, ref, watch } from "vue";
-import { actions, editorViewData, hasFlagListEdits, queueEditorOps, structureEditBlocked, toast } from "../store";
+import { actions, editorViewData, hasFlagListEdits, lang, queueEditorOps, structureEditBlocked, toast } from "../store";
+import { editLocalizedText } from "../editorBatch";
 import { parseInteger } from "@mapcan/forms";
 import { flagFits, getAt, pathKey, shiftedFlags, startsWith, txt, uniqueName } from "../model";
 import type { Diagnostic, Path } from "../types";
@@ -85,11 +86,10 @@ function setText(i: number, key: string, e: Event) {
   const v = (e.target as HTMLInputElement).value.trim();
   if (blocked.value || !latest()[i]) return;
   const old = latest()[i]?.[key];
-  if (key === "description" && old && typeof old === "object") {
-    void queueEditorOps([{ op: "set", path: [...props.path, "flags", i, key], value: { ...old, ru: v } }]);
-  } else {
-    void queueEditorOps([{ op: "set", path: [...props.path, "flags", i, key], value: v || null }]);
-  }
+  if (key === "name" && !v) { (e.target as HTMLInputElement).value = String(old ?? ""); return; }
+  if (key === "description" && v === txt(old, lang.value)) return;
+  const value = key === "description" ? editLocalizedText(old, lang.value, v) : v;
+  void queueEditorOps([{ op: "set", path: [...props.path, "flags", i, key], value }]);
 }
 
 function add() {
@@ -141,7 +141,7 @@ function remove(i: number) {
             <input class="mono" :value="f.name" :readonly="blocked" @change="setText(i, 'name', $event)" />
             <div v-for="d in rowDiags(i)" :key="d.message" class="field-msg" :class="d.level">{{ d.message }}</div>
           </td>
-          <td><input :value="txt(f.description)" :readonly="blocked" @change="setText(i, 'description', $event)" /></td>
+          <td><input :value="txt(f.description, lang)" :readonly="blocked" @change="setText(i, 'description', $event)" /></td>
           <td class="act">
             <button class="icon" :title="t('Open')" :disabled="hasFlagListEdits" @click="actions.select([...path, 'flags', i])"><Icon name="chevr" /></button>
             <button v-if="!readonly" class="icon" :title="t('Delete')" :disabled="blocked" @click="remove(i)"><Icon name="close" /></button>

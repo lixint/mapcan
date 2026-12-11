@@ -3,7 +3,7 @@ import type { QueuedEdit } from "./editQueue";
 
 const ordinary = new Set(["title", "description", "comment"]);
 const signal = new Set(["factor", "offset", "unit", "min", "max", "initial", "invalid_raw", "value_format", "spn"]);
-const frame = new Set(["cycle_ms", "trigger", "inhibit_ms", "timeout_ms", "receivers"]);
+const frame = new Set(["cycle_ms", "trigger", "inhibit_ms", "timeout_ms", "receivers", "length"]);
 /** Keep layout, encoding, name/reference and J1939 identity changes on the original atomic path. */
 export function isQueuedProperty(kind: string, key: string): boolean {
   return (kind === "signal" && (ordinary.has(key) || signal.has(key))) ||
@@ -28,4 +28,14 @@ export function receiverOps(path: Path, current: readonly string[], chosen: read
                             implicit: readonly string[], sender: string | null): QueuedEdit[] {
   const selected = receiverSelection(current, chosen, implicit, sender);
   return [{ op: "set", path: [...path, "receivers"], value: selected.length ? selected : null }];
+}
+
+/** Only the current document language changes; an empty edit removes that translation. */
+export function editLocalizedText(old: unknown, language: string, text: string): unknown {
+  if (old && typeof old === "object" && !Array.isArray(old)) {
+    const next = { ...old } as Record<string, unknown>;
+    if (text) next[language] = text; else delete next[language];
+    return Object.keys(next).length ? next : null;
+  }
+  return text || null;
 }
