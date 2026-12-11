@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import { actions, lang, store, toast, viewData } from "../store";
 import { deviceLabel, getAt, isCanopen } from "../model";
-import { effectiveStructure, TEMPLATES, type ValueStructure } from "../structures";
+import { addStructureValueOps, effectiveStructure, TEMPLATES, type ValueStructure } from "../structures";
 import { hex } from "../bits";
 import { parseInteger } from "@mapcan/forms";
 import type { Path } from "../types";
@@ -23,7 +23,7 @@ const newDescription = ref("");
 const kindLocked = computed(() => readonly.value || (isDevice.value && !!bus.value?.structures?.[props.name]));
 // The notes of the card live in one help tip next to the fields instead of two lines of gray text
 const help = computed(() => [
-  t("Bus entries are inherited. Devices may exclude unlocked entries; locked entries are mandatory."),
+  t("New bus values are initially unselected for existing nodes. Select individual nodes or All nodes to make the value mandatory and prevent node-level overrides."),
   props.name === "states" ? t("CANopen NMT states (CiA 301). Select the states used by your devices.") : "",
   props.name === "eec" ? t("16-bit EMCY error codes (CiA 301). Add device-specific codes as needed.") : "",
 ].filter(Boolean).join(" "));
@@ -72,7 +72,8 @@ async function add() {
   if (!Number.isSafeInteger(n) || n < 0 || !newName.value.trim()) return;
   if (effective.value?.kind === "bitmask" && (n < 1 || !Number.isInteger(Math.log2(n)))) { toast(t("A bit mask value must be a power of two.")); return; }
   if (rows.value.some((r) => r.code === n)) { toast(t("Value {n} is already in the table", { n })); return; }
-  if (await save({ values: { ...own.value.values, [n]: { name: newName.value.trim(), description: newDescription.value.trim() } } })) {
+  if (await actions.apply(addStructureValueOps(viewData.value, props.owner, props.name, n,
+    { name: newName.value.trim(), description: newDescription.value.trim() }))) {
     code.value = ""; newName.value = ""; newDescription.value = "";
   }
 }
@@ -110,7 +111,7 @@ function toggleDevice(di: number, row: Row, on: boolean) {
     </div>
     <div class="od-scroll">
       <table class="list structure-values">
-        <thead><tr><th class="ic" :title="t('Include in the map')" :aria-label="t('Include in the map')"><Icon name="check" /></th><th>{{ t("Value") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><th class="ic" :title="t('Locked')" :aria-label="t('Locked')"><Icon name="lock" /></th>
+        <thead><tr><th class="ic" :title="t('Include in the map')" :aria-label="t('Include in the map')"><Icon name="check" /></th><th>{{ t("Value") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><th :title="t('All nodes')" :aria-label="t('All nodes')">{{ t("All nodes") }}</th>
           <template v-if="!isDevice"><th v-for="(d, di) in bus.devices ?? []" :key="di">{{ deviceLabel(d, lang) }}</th></template>
         </tr></thead>
         <tbody><tr v-for="row in rows" :key="row.key">
@@ -119,7 +120,7 @@ function toggleDevice(di: number, row: Row, on: boolean) {
           <td class="mono">{{ hex(row.code, name === 'eec' ? 4 : 2) }}</td>
           <td><input :value="row.name" :aria-label="t('Name')" :disabled="readonly || !row.selected || (isDevice && row.locked)" @change="rename(row, 'name', $event)" /></td>
           <td><input :value="row.description" :aria-label="t('Description')" :disabled="readonly || !row.selected || (isDevice && row.locked)" @change="rename(row, 'description', $event)" /></td>
-          <td><input type="checkbox" :checked="row.locked" :aria-label="t('Locked')" :disabled="readonly || isDevice || !row.selected" @change="lock(row, ($event.target as HTMLInputElement).checked)" /></td>
+          <td><input type="checkbox" :checked="row.locked" :aria-label="t('All nodes')" :disabled="readonly || isDevice || !row.selected" @change="lock(row, ($event.target as HTMLInputElement).checked)" /></td>
           <template v-if="!isDevice"><td v-for="(d, di) in bus.devices ?? []" :key="di">
             <input type="checkbox" :checked="deviceSelected(Number(di), row.key)" :disabled="readonly || row.locked"
                    :aria-label="deviceLabel(d, lang)" @change="toggleDevice(Number(di), row, ($event.target as HTMLInputElement).checked)" />

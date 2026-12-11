@@ -1,5 +1,5 @@
 import { getAt, isCanopen, type Data } from "./model";
-import type { Path } from "./types";
+import type { Op, Path } from "./types";
 
 export interface ValueStructure {
   title?: string;
@@ -64,4 +64,23 @@ export function effectiveStructure(data: Data, owner: Path, name: string): Value
 
 export function structureOwner(path: Path): Path {
   return path[2] === "devices" ? path.slice(0, 4) : path.slice(0, 2);
+}
+
+/** Create a value and, for a bus definition, exclude it from each existing node in one undo step. */
+export function addStructureValueOps(data: Data, owner: Path, name: string, code: number,
+                                     value: NonNullable<ValueStructure["values"]>[string]): Op[] {
+  const kind = effectiveStructure(data, owner, name)?.kind ?? "enum";
+  const path: Path = [...owner, "structures", name];
+  const previous: ValueStructure = getAt(data, path) ?? {};
+  const ops: Op[] = [{ op: "set", path, value: { kind, ...previous, values: { ...previous.values, [code]: value } } }];
+  if (owner.length === 2) {
+    const devices = getAt(data, owner)?.devices ?? [];
+    for (let i = 0; i < devices.length; i++) {
+      const devicePath: Path = [...owner, "devices", i, "structures", name];
+      const local: ValueStructure = getAt(data, devicePath) ?? {};
+      ops.push({ op: "set", path: devicePath, value: { kind, values: {}, ...local,
+        excluded: [...new Set([...(local.excluded ?? []), code])] } });
+    }
+  }
+  return ops;
 }
