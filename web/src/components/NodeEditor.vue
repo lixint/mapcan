@@ -24,7 +24,7 @@ import InlineRename from "./InlineRename.vue";
 import StructureImport from "./StructureImport.vue";
 import StructureNavigation from "./StructureNavigation.vue";
 import StructuresPanel from "./StructuresPanel.vue";
-import { effectiveStructure, structureNames, structureOwner as valueOwner } from "../structures";
+import { bindingStructureNames, effectiveStructure, referenceStructure, structureOwner as valueOwner } from "../structures";
 import ObjectsTable from "./ObjectsTable.vue";
 import RevisionTimeline from "./RevisionTimeline.vue";
 import { dictionary, kindOf, objectTypeOps, objectValue, sdoEnabled, withSdo } from "../od";
@@ -58,10 +58,10 @@ async function selectStructure(name: string) {
 const boundStructure = computed(() => typeof node.value?.values === "string" && node.value.values.startsWith("structure:")
   ? node.value.values.slice(10) : "");
 const valueStructures = computed(() => ["signal", "flag"].includes(kind.value)
-  ? structureNames(data.value, valueOwner(path.value)).filter((name) => kind.value !== "flag"
-    || effectiveStructure(data.value, valueOwner(path.value), name)?.kind !== "bitmask") : []);
+  ? bindingStructureNames(data.value, valueOwner(path.value)).filter((name) => kind.value !== "flag"
+    || referenceStructure(data.value, valueOwner(path.value), name)?.kind !== "bitmask") : []);
 const structureValues = computed(() => boundStructure.value
-  ? effectiveStructure(data.value, valueOwner(path.value), boundStructure.value)?.values ?? {} : {});
+  ? referenceStructure(data.value, valueOwner(path.value), boundStructure.value)?.values ?? {} : {});
 /** Structures a signal or a flag can take its values from, for the "Import from structure" button. */
 const structureOptions = computed(() => valueStructures.value.map((name) => ({ name,
   title: effectiveStructure(data.value, valueOwner(path.value), name)?.title || name })));
@@ -70,11 +70,10 @@ async function bindStructure(name: string) {
   const ops: Op[] = [{ op: "set", path: [...path.value, "values"], value: name ? `structure:${name}` : null }];
   if (name) {
     const owner = valueOwner(path.value);
-    const structure = effectiveStructure(data.value, owner, name);
-    const ownStructure = getAt(data.value, [...owner, "structures", name]);
-    const busStructure = getAt(data.value, [...owner.slice(0, 2), "structures", name]);
-    if (!ownStructure && (!busStructure || busStructure.enabled === false)) {
-      ops.unshift({ op: "set", path: [...owner, "structures", name], value: { kind: structure?.kind ?? "enum", values: {} } });
+    const structure = referenceStructure(data.value, owner, name);
+    if (!structure || !bindingStructureNames(data.value, owner).includes(name) ||
+        (kind.value === "flag" && structure.kind === "bitmask")) {
+      toast(t("The document changed before the pending edits could be applied.")); return;
     }
     if (kind.value === "signal") {
       const encoding = structure?.kind === "bitmask" ? "bitfield" : "enum";

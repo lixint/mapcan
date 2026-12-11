@@ -672,5 +672,15 @@
   "Locked": "Заблокировано",
   "Implicit receiver": "Неявный получатель",
   "Select all receivers": "Выбрать всех получателей",
-  "No free bits left in the field": "В поле нет свободных битов"
+  "No free bits left in the field": "В поле нет свободных битов",
+  "Delete {name} from this bus and all same-name node definitions ({n} node configurations).": "Удалить {name} с этой шины и все одноимённые определения узлов ({n} конфигураций узлов).",
+  "Delete {name} from this node only.": "Удалить {name} только у этого узла.",
+  "{n} signal, flag or SDO value reference(s) will be affected.": "Будет затронуто ссылок сигналов, флагов или значений SDO: {n}.",
+  "And {n} more references.": "И ещё ссылок: {n}.",
+  "Convert to independent definitions to keep the effective values of each reference, or clear the references and their values. Signals and their positions are kept.": "Преобразуйте в независимые определения, чтобы сохранить действующие значения каждой ссылки, или очистите ссылки и их значения. Сигналы и их позиции сохраняются.",
+  "Some references cannot be resolved. Only clearing references and values is available.": "Некоторые ссылки не разрешаются. Доступна только очистка ссылок и значений.",
+  "Convert to independent definitions": "Преобразовать в независимые определения",
+  "Clear references and values": "Очистить ссылки и значения",
+  "Delete the disabled definition before creating it again.": "Перед повторным созданием удалите отключённое определение.",
+  "Delete disabled definition {name}": "Удалить отключённое определение {name}"
 }

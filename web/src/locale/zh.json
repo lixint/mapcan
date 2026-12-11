@@ -672,5 +672,15 @@
   "Locked": "已锁定",
   "Implicit receiver": "隐式接收节点",
   "Select all receivers": "全选接收节点",
-  "No free bits left in the field": "位域中没有空闲位"
+  "No free bits left in the field": "位域中没有空闲位",
+  "Delete {name} from this bus and all same-name node definitions ({n} node configurations).": "删除本总线的 {name} 及所有同名节点定义（{n} 个节点配置）。",
+  "Delete {name} from this node only.": "仅删除此节点的 {name} 定义。",
+  "{n} signal, flag or SDO value reference(s) will be affected.": "将影响 {n} 个信号、故障位或 SDO 数值引用。",
+  "And {n} more references.": "另有 {n} 个引用。",
+  "Convert to independent definitions to keep the effective values of each reference, or clear the references and their values. Signals and their positions are kept.": "转换为独立定义可保留各引用实际生效的数值；也可以解除引用并清除关联数值。信号及其位置将保留。",
+  "Some references cannot be resolved. Only clearing references and values is available.": "部分引用无法解析，只能选择清除引用及关联数值。",
+  "Convert to independent definitions": "转换为独立定义",
+  "Clear references and values": "清除引用及关联数值",
+  "Delete the disabled definition before creating it again.": "请先删除已禁用的旧定义，再新建同名定义。",
+  "Delete disabled definition {name}": "删除已禁用定义 {name}"
 }

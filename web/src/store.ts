@@ -242,7 +242,7 @@ export function queueEditorOps(ops: Op[]): Promise<boolean> {
 export const queueStructureOps = queueEditorOps;
 
 /** Barrier for save, undo, file switches and other non-queued operations. */
-async function flushQueuedEdits(): Promise<boolean> {
+export async function flushQueuedEdits(): Promise<boolean> {
   if (store.editBarrier) return false;
   if (!editQueue.active) return true;
   store.editBarrier = true;
@@ -503,7 +503,7 @@ export const actions = {
     } finally { store.busy = false; }
   },
   closeFile: () => switchFile((force) => api.close(force)),
-  apply: (ops: Op[]) => {
+  apply: (ops: Op[], expected?: EditStamp) => {
     if (store.state?.readonly) {
       toast(t("Read-only mode"));
       return Promise.resolve(false);
@@ -512,7 +512,11 @@ export const actions = {
     if (editQueue.active || store.editBarrier) {
       toast(busyEditMessage()); return Promise.resolve(false);
     }
-    return run(() => api.ops(ops));
+    return run(() => {
+      if (expected && (store.state?.session_id !== expected.session || store.state?.version !== expected.version))
+        throw new Error(staleEditMessage());
+      return api.ops(ops, expected?.version);
+    });
   },
   /** A new device of a bus in a file of its own, which the map includes (one undo step; Save writes both). */
   addDeviceFile: (bus: Path, device: Record<string, unknown>, file: string) => {
