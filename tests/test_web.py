@@ -689,3 +689,58 @@ def test_workspace_rejects_stale_edit_request(client, mapfile, tmp_path):
                         json={"ops": [{"op": "set", "path": ["document", "title"], "value": "Wrong document"}]})
     assert stale.status_code == 409 and stale.json()["code"] == "stale-session"
     assert client.get("/api/state").json()["text"] == current["text"]
+
+
+def test_editor_batch_ordered_changes_and_single_undo(client):
+    """The optimistic editor uses original granular YAML operations in one versioned batch."""
+    before = client.get("/api/state").json()
+    frame = ["buses", 0, "devices", 0, "frames", 0]
+    vals = frame + ["signals", 0, "values"]
+    flags = frame + ["signals", 1, "flags"]
+    items = [
+        {"op": "rename_key", "path": vals + ["3"], "new_key": "7"},
+        {"op": "set", "path": vals + ["7", "name"], "value": "FAULT"},
+        {"op": "set", "path": vals + ["8"], "value": {"name": "SERVICE", "description": "Service"}},
+        {"op": "remove", "path": vals + ["7"]},
+        {"op": "remove", "path": flags + [1]},
+        {"op": "insert", "path": flags, "value": {"bit": 1, "name": "new_fault", "description": "New fault"}},
+        {"op": "set", "path": flags + [1, "name"], "value": "anomaly_fault"},
+        {"op": "set", "path": frame + ["receivers"], "value": ["cmu"]},
+        {"op": "set", "path": frame + ["cycle_ms"], "value": 150},
+        {"op": "set", "path": SIG + ["factor"], "value": 0.2},
+        {"op": "set", "path": SIG + ["offset"], "value": -1},
+    ]
+    headers = {"X-Mapcan-Session": str(before["session_id"])}
+    response = client.post("/api/ops", headers=headers, json={
+        "ops": items, "expected_version": before["version"],
+    })
+    assert response.status_code == 200, response.text
+    applied = response.json()
+    dev = applied["data"]["buses"][0]["devices"][0]
+    edited = dev["frames"][0]
+    assert edited["receivers"] == ["cmu"] and edited["cycle_ms"] == 150
+    assert set(map(int, edited["signals"][0]["values"])) == {0, 1, 2, 8}
+    result_flags = edited["signals"][1]["flags"]
+    assert [f["bit"] for f in result_flags] == [0, 2, 3, 1]
+    assert result_flags[1]["name"] == "anomaly_fault"
+    assert result_flags[-1]["name"] == "new_fault"
+    assert dev["frames"][1]["signals"][4]["factor"] == 0.2
+    assert dev["frames"][1]["signals"][4]["offset"] == -1
+    assert client.post("/api/undo").json()["text"] == before["text"]
+    assert client.post("/api/redo").json()["text"] == applied["text"]
+
+
+def test_editor_batch_bad_structural_operation_rolls_back(client):
+    before = client.get("/api/state").json()
+    flags = ["buses", 0, "devices", 0, "frames", 0, "signals", 1, "flags"]
+    response = client.post("/api/ops", headers={"X-Mapcan-Session": str(before["session_id"])}, json={
+        "expected_version": before["version"],
+        "ops": [
+            {"op": "remove", "path": flags + [0]},
+            {"op": "set", "path": SIG + ["factor"], "value": 0.2},
+            {"op": "remove", "path": flags + [99]},
+        ],
+    })
+    assert response.status_code == 400
+    after = client.get("/api/state").json()
+    assert after["text"] == before["text"] and after["version"] == before["version"]

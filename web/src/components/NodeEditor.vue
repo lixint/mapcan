@@ -1240,6 +1240,7 @@ async function setSelector(e: Event) {
               </button>
             </div>
             <template v-if="!readonly && receiverChoices.length">
+              <h6 class="cap-add">{{ t("Add receiver") }}</h6>
               <label class="cap-item">
                 <input type="checkbox" :checked="allReceiversChecked" :indeterminate.prop="someReceiversChecked"
                        :disabled="structureEditBlocked" @change="toggleAllReceivers(($event.target as HTMLInputElement).checked)" />
@@ -1252,7 +1253,7 @@ async function setSelector(e: Event) {
                   {{ d.label }}
                 </label>
                 <button v-if="d.path && writtenReceivers.includes(d.name)" type="button" class="icon"
-                        :title="t('Open')" :aria-label="t('Open')" @click.stop="actions.select(d.path); receiversMenu = false">
+                        :title="t('Open')" :aria-label="t('Open')" @click.stop="d.path && actions.select(d.path); receiversMenu = false">
                   <Icon name="chevr" />
                 </button>
               </div>
