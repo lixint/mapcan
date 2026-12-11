@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { ownerPath } from "../model";
+import { conflictIndex, diagnosticConflict } from "../nameConflicts";
+import NameConflictDialog from "./NameConflictDialog.vue";
 import { actions, diagnostics, store, yamlLine, yamlLocal } from "../store";
-import type { Diagnostic, Level } from "../types";
+import type { Diagnostic, Level, NameConflict } from "../types";
 import { t } from "../i18n";
 import { LEVEL_ICONS as ICONS } from "../levelIcons";
 
@@ -10,6 +12,11 @@ const LEVELS: Level[] = ["error", "warning", "info"];
 const show = ref<Record<Level, boolean>>({ error: true, warning: true, info: false });
 
 const all = diagnostics;
+const conflict = ref<NameConflict | null>(null);
+const conflictLookup = computed(() => conflictIndex(store.state?.name_conflicts ?? []));
+const groupFor = (d: Diagnostic) => draft.value ? undefined : diagnosticConflict(conflictLookup.value, d);
+function showConflict(d: Diagnostic) { conflict.value = groupFor(d) ?? null; }
+watch(() => [store.state?.session_id, store.state?.version], () => { conflict.value = null; });
 // The messages are about the YAML tab's draft that is not applied yet (e.g. it has a syntax error).
 const draft = computed(() => yamlLocal.value && !!store.yaml.diags);
 const counts = computed(() => ({
@@ -92,10 +99,15 @@ function go(d: Diagnostic) {
         <svg class="i lvl" viewBox="0 0 16 16" aria-hidden="true"><path :d="ICONS[d.level]" /></svg>
         <span class="mono loc">{{ d.line ? t("line {line}", { line: d.line }) : "" }}</span>
         <span class="mono code">{{ d.code }}</span>
-        <span class="msg">{{ d.message }}</span>
+        <span class="msg">{{ d.message }} <button v-if="groupFor(d)" type="button" class="small conflict-link" @click.stop="showConflict(d)">{{ t("Conflict details") }}</button></span>
         <span class="mono path muted" :title="d.path">{{ d.path }}</span>
       </li>
       <li v-if="!items.length" class="muted empty">{{ t("No messages at the selected levels.") }}</li>
     </ul>
   </section>
+  <NameConflictDialog v-if="conflict" :group="conflict" @close="conflict = null" />
 </template>
+
+<style scoped>
+.conflict-link { margin-inline-start: 8px; }
+</style>

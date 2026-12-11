@@ -682,5 +682,21 @@
   "Convert to independent definitions": "Преобразовать в независимые определения",
   "Clear references and values": "Очистить ссылки и значения",
   "Delete the disabled definition before creating it again.": "Перед повторным созданием удалите отключённое определение.",
-  "Delete disabled definition {name}": "Удалить отключённое определение {name}"
+  "Delete disabled definition {name}": "Удалить отключённое определение {name}",
+  "Conflict details": "Подробности конфликта",
+  "Enum name conflicts": "Конфликты имён перечислений",
+  "These spellings are equivalent under name-inconsistent. Choose the name to keep.": "Эти варианты написания эквивалентны по правилу name-inconsistent. Выберите имя, которое нужно оставить.",
+  "{n} uses": "Использований: {n}",
+  "Preferred spelling": "Предпочтительное написание",
+  "Some definition locations could not be resolved safely. Locate and fix them manually before unifying.": "Не удалось безопасно определить часть источников. Исправьте их вручную перед унификацией.",
+  "Unifying these names would create duplicate names inside an enum table. Resolve that table manually first.": "Унификация создаст одинаковые имена внутри одной таблицы. Сначала исправьте её вручную.",
+  "Definition sources ({n})": "Источники определений ({n})",
+  "Definition location": "Место определения",
+  "Locate definition": "Перейти к определению",
+  "Signal or flag location": "Место сигнала или флага",
+  "Locate use": "Перейти к использованию",
+  "{n} source values to rename": "Переименовать исходных значений: {n}",
+  "Unify enum names": "Унифицировать имена перечислений",
+  "Rename {n} source value(s) to {name}? Numeric values, descriptions and signal layouts are unchanged. Shared and included definitions may affect all their users.": "Переименовать исходные значения ({n}) в {name}? Числа, описания и разметка сигналов не изменятся. Общие определения и включённые файлы могут влиять на всех их пользователей.",
+  "Unify names": "Унифицировать имена"
 }

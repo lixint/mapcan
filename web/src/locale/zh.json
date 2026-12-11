@@ -682,5 +682,21 @@
   "Convert to independent definitions": "转换为独立定义",
   "Clear references and values": "清除引用及关联数值",
   "Delete the disabled definition before creating it again.": "请先删除已禁用的旧定义，再新建同名定义。",
-  "Delete disabled definition {name}": "删除已禁用定义 {name}"
+  "Delete disabled definition {name}": "删除已禁用定义 {name}",
+  "Conflict details": "冲突详情",
+  "Enum name conflicts": "枚举名称冲突",
+  "These spellings are equivalent under name-inconsistent. Choose the name to keep.": "这些名称触发了拼写一致性校验，请选择要保留的名称。",
+  "{n} uses": "{n} 处引用",
+  "Preferred spelling": "推荐名称",
+  "Some definition locations could not be resolved safely. Locate and fix them manually before unifying.": "部分定义位置无法安全解析，请先手动定位并修复。",
+  "Unifying these names would create duplicate names inside an enum table. Resolve that table manually first.": "统一后会在同一枚举表内产生重复名称，请先手动处理该枚举表。",
+  "Definition sources ({n})": "实际定义来源（{n} 处）",
+  "Definition location": "定义位置",
+  "Locate definition": "定位定义",
+  "Signal or flag location": "信号或故障位位置",
+  "Locate use": "定位引用",
+  "{n} source values to rename": "将修改 {n} 处源定义",
+  "Unify enum names": "统一枚举名称",
+  "Rename {n} source value(s) to {name}? Numeric values, descriptions and signal layouts are unchanged. Shared and included definitions may affect all their users.": "将 {n} 处源定义的名称统一为 {name}？数值、描述和信号布局不变。共享定义和包含文件的修改将影响其所有引用者。",
+  "Unify names": "统一名称"
 }

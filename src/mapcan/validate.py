@@ -176,7 +176,6 @@ class _Ctx:
 def validate_map(cmap: MapCan, src: SourceMap, disable: Iterable[str] = ()) -> Report:
     report = Report()
     ctx = _Ctx(cmap, src, report, set(cmap.lint.disable) | set(disable))
-    value_spellings: dict[str, dict[str, list]] = defaultdict(lambda: defaultdict(list))
 
     logo = cmap.logo_path
     if logo is not None:
@@ -216,19 +215,10 @@ def validate_map(cmap: MapCan, src: SourceMap, disable: Iterable[str] = ()) -> R
         _check_bus(ctx, bus)
         for frame in bus.all_frames():
             _check_frame(ctx, frame)
-            for sig in frame.signals:
-                for v, ev in enum_entries(sig.values):
-                    value_spellings[_norm(ev.name)][ev.name].append(sig._path + ("values", v))
-                for fl in sig.flags or []:
-                    for v, ev in enum_entries(fl.values):
-                        value_spellings[_norm(ev.name)][ev.name].append(fl._path + ("values", v))
-
-    for spellings in value_spellings.values():
-        if len(spellings) > 1:
-            # The reference is a valid identifier, then the most frequent spelling.
-            names = sorted(spellings, key=lambda n: (not IDENT_RE.match(n), -len(spellings[n])))
-            main = names[0]
-            for other in names[1:]:
+    if "name-inconsistent" not in ctx.disabled:
+        for spellings in value_name_conflicts(cmap).values():
+            main = next(iter(spellings))
+            for other in list(spellings)[1:]:
                 for p in spellings[other]:
                     ctx.emit("name-inconsistent",
                              _("value {name!r} is spelled differently from {main!r} elsewhere",
@@ -238,6 +228,21 @@ def validate_map(cmap: MapCan, src: SourceMap, disable: Iterable[str] = ()) -> R
 
 def _norm(name: str) -> str:
     return re.sub(r"[^A-Z0-9]+", "_", name.upper()).strip("_")
+
+
+def value_name_conflicts(cmap: MapCan) -> dict[str, dict[str, list[tuple]]]:
+    """Same effective enum occurrences and reference ordering as name-inconsistent."""
+    groups: dict[str, dict[str, list[tuple]]] = defaultdict(lambda: defaultdict(list))
+    for bus in cmap.buses:
+        for frame in bus.all_frames():
+            for sig in frame.signals:
+                for node in (sig, *(sig.flags or [])):
+                    for value, ev in enum_entries(node.values):
+                        groups[_norm(ev.name)][ev.name].append(node._path + ("values", value))
+    return {
+        key: dict(sorted(names.items(), key=lambda item: (not IDENT_RE.match(item[0]), -len(item[1]))))
+        for key, names in groups.items() if len(names) > 1
+    }
 
 
 def _ident(ctx: _Ctx, name: str, what: str, path, style: str | None) -> None:
