@@ -1,7 +1,7 @@
 // Global state of the editor.
 
 import { computed, nextTick, reactive, shallowRef } from "vue";
-import { projectEdits, SetEditQueue, type SetEdit } from "./editQueue";
+import { projectEdits, SetEditQueue, type EditStamp, type QueuedEdit } from "./editQueue";
 import { api, setActiveSession, ApiError, connectEvents } from "./api";
 import { t, uiLanguage } from "./i18n";
 import type { CopiedFrame } from "./frameClipboard";
@@ -175,18 +175,27 @@ function accept(s: State): void {
   }
 }
 
-const queuedEdits = shallowRef<SetEdit[]>([]);
-const queuedSession = shallowRef<number | null>(null);
+const queuedEdits = shallowRef<QueuedEdit[]>([]);
+const queuedStamp = shallowRef<EditStamp | null>(null);
+let acknowledgedState: State | null = null;
 export const hasQueuedEdits = computed(() => queuedEdits.value.length > 0);
 export const hasUnsavedEdits = computed(() => !!store.state?.dirty || hasQueuedEdits.value);
-export const structureViewData = computed(() => queuedSession.value === store.state?.session_id
-  ? projectEdits(viewData.value, queuedEdits.value) : viewData.value);
+export const editorViewData = computed(() => {
+  const stamp = queuedStamp.value;
+  const current = store.state;
+  return stamp && current && stamp.session === current.session_id && stamp.version === current.version
+    ? projectEdits(viewData.value, queuedEdits.value) : viewData.value;
+});
+export const structureViewData = editorViewData;
+export const hasFlagListEdits = computed(() => queuedEdits.value.some(op =>
+  (op.op === "insert" || op.op === "remove") &&
+  (op.path.at(-1) === "flags" || op.path.at(-2) === "flags")));
 export const structureEditBlocked = computed(() => !store.state || store.state.readonly || store.editBarrier ||
   (store.busy && !store.queueSending));
 
 const staleEditMessage = () => t("The document changed before the pending edits could be applied.");
 const busyEditMessage = () => t("The editor is busy. Please retry the operation.");
-const editQueue = new SetEditQueue(async (stamp, ops) => {
+const editQueue = new SetEditQueue<QueuedEdit>(async (stamp, ops) => {
   const current = store.state;
   if (store.busy || !current || current.session_id !== stamp.session || current.version !== stamp.version)
     throw new Error("stale-edit");
@@ -195,7 +204,7 @@ const editQueue = new SetEditQueue(async (stamp, ops) => {
   try {
     const s = await api.ops(ops, stamp.version);
     if (s.session_id !== stamp.session || store.state?.session_id !== stamp.session) throw new Error("stale-edit");
-    accept(s);
+    acknowledgedState = s;
     return { session: s.session_id, version: s.version };
   } catch (error) {
     // A network failure is ambiguous; refresh the authoritative state, never replay blindly.
@@ -209,21 +218,28 @@ const editQueue = new SetEditQueue(async (stamp, ops) => {
     store.busy = false;
   }
 }, (ops, stamp) => {
-  queuedSession.value = stamp?.session ?? null;
+  if (acknowledgedState) {
+    const state = acknowledgedState;
+    acknowledgedState = null;
+    accept(state);
+  }
+  queuedStamp.value = stamp;
   queuedEdits.value = ops;
 }, error => toast(t("Pending edits could not be applied: {error}", {
   error: error instanceof Error && error.message === "stale-edit" ? staleEditMessage() :
     error instanceof Error ? error.message : String(error),
 })));
 
-export function queueStructureOps(ops: Op[]): Promise<boolean> {
+export function queueEditorOps(ops: Op[]): Promise<boolean> {
   const s = store.state;
-  if (!s || structureEditBlocked.value || !ops.every((op): op is SetEdit => op.op === "set")) {
+  if (!s || structureEditBlocked.value || !ops.every((op): op is QueuedEdit =>
+    op.op === "set" || op.op === "remove" || op.op === "insert" || op.op === "rename_key")) {
     toast(busyEditMessage());
     return Promise.resolve(false);
   }
   return editQueue.enqueue({ session: s.session_id, version: s.version }, ops);
 }
+export const queueStructureOps = queueEditorOps;
 
 /** Barrier for save, undo, file switches and other non-queued operations. */
 async function flushQueuedEdits(): Promise<boolean> {
@@ -235,7 +251,7 @@ async function flushQueuedEdits(): Promise<boolean> {
 }
 
 async function run(fn: () => Promise<State>, okText?: string): Promise<boolean> {
-  if (!(await flushQueuedEdits()) || store.busy) {
+  if (!(await flushQueuedEdits()) || store.busy || editQueue.active) {
     toast(busyEditMessage()); return false;
   }
   store.busy = true;
@@ -592,6 +608,9 @@ export const actions = {
   /** via: the receiving device if the frame is selected through the link to it in the tree; sender: the sending
    * device if through the link under it (the frame is described at its receiver). */
   select: (p: Path, via: string | null = null, sender: string | null = null) => {
+    if (hasFlagListEdits.value && p.includes("flags")) {
+      toast(busyEditMessage()); return;
+    }
     const before=currentView();
     if (!sameView(before,{path:p,via,sender})) {
       navigationSerial++;
@@ -611,6 +630,7 @@ export const actions = {
     if(store.busy || store.tab!=="editor" || !store.state?.data) return;
     const previous=previousEditorView.value;
     if(!previous) return;
+    if (hasFlagListEdits.value && previous.view.path.includes("flags")) { toast(busyEditMessage()); return; }
     const serial=++navigationSerial,session=store.state.session_id;
     const {view,index}=previous;
     store.viewHistory=store.viewHistory.slice(0,index);
