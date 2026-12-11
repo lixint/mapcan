@@ -33,7 +33,8 @@ const title = (n: string) => n === "objects" ? t("Objects")
     : effectiveStructure(viewData.value, props.owner, n)?.title || n;
 function locked(n: string) {
   if (n === "objects") return (bus.value?.objects ?? []).some((o: { locked?: boolean }) => o.locked);
-  return (bus.value?.structures?.[n]?.locked ?? []).length > 0;
+  const def = bus.value?.structures?.[n];
+  return def?.enabled !== false && (def?.locked ?? []).length > 0;
 }
 async function remove(n: string) {
   if (!n || blocked.value) return;
@@ -85,8 +86,12 @@ async function add() {
   const preset = isCanopen(bus.value) && Object.hasOwn(TEMPLATES, n) ? TEMPLATES[n] : undefined;
   // Deleted names start fresh; disabled definitions must be explicitly cleaned up first.
   const existing = owner.value?.structures?.[n];
-  if (existing?.enabled === false && Object.keys(existing.values ?? {}).length) { toast(t("Delete the disabled definition before creating it again.")); return; }
-  const value = { kind: preset?.kind ?? kind.value, values: {}, enabled: true };
+  if (existing?.enabled === false && (Object.keys(existing.values ?? {}).length ||
+      (props.owner.length === 2 && (bus.value?.devices ?? []).some((d: any) => Object.hasOwn(d.structures ?? {}, n))))) {
+    toast(t("Delete the disabled definition before creating it again.")); return;
+  }
+  const inherited = props.owner.length === 4 && bus.value?.structures?.[n]?.enabled !== false ? bus.value?.structures?.[n] : undefined;
+  const value = { kind: inherited?.kind ?? preset?.kind ?? kind.value, values: {}, enabled: true };
   const op = n === "objects" ? { op: "set" as const, path: [...props.owner, "objects_enabled"], value: true }
     : { op: "set" as const, path: [...props.owner, "structures", n], value };
   if (await actions.apply(n === "objects" ? withSdo(viewData.value, props.owner.slice(0, 2), [op]) : [op])) { adding.value = false; name.value = ""; emit("select", n); }

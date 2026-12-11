@@ -98,6 +98,16 @@ describe("delete shared definitions", () => {
     expect(structureNames(data, device(0))).not.toContain("mode");
     expect(structureNames(data, device(0))).not.toContain("states");
   });
+  it("does not revive a deleted custom definition or a built-in preset", () => {
+    const data = { buses: [{ protocol: "canopen", structures: { states: { values: { 5: "RUN" } } },
+      devices: [{ structures: { states: { excluded: [5] } } }] }] };
+    const next = run(data, p, "states", "clear");
+    expect(bindingStructureNames(next, p)).not.toContain("states");
+    expect(bindingStructureNames(next, device(0))).not.toContain("states");
+    expect(structureNames(next, device(0))).not.toContain("states");
+    expect(next.buses[0].structures.states).toEqual({ kind: "enum", enabled: false, values: {} });
+    expect(next.buses[0].devices[0].structures.states).toBeUndefined();
+  });
   it("finds references in flag values and SDO values; protects locks and unresolved conversion", () => {
     const data = { buses: [{ protocol: "can", structures: { mode: { values: { 1: "ON" } } },
       frames: [{ name: "Status", signals: [{ name: "word", encoding: "bitfield", flags: [{ bit: 0, name: "flag", values: "structure:mode" }] }],

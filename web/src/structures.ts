@@ -47,7 +47,7 @@ export function effectiveStructure(data: Data, owner: Path, name: string): Value
   const template = isCanopen(bus) && bus?.structures?.[name]?.enabled !== false && Object.hasOwn(TEMPLATES, name) ? TEMPLATES[name] : undefined;
   if (own?.enabled === false && !locked.length) return null;
   if (owner.length === 2 && bus?.structures?.[name]?.enabled === false) return null;
-  const deviceExample = owner.length === 2 ? (bus?.devices ?? []).find((d: Data) => d?.structures?.[name]?.enabled !== false && d?.structures?.[name])?.structures[name] : undefined;
+  const deviceExample = owner.length === 2 ? (bus?.devices ?? []).find((d: Data, i: number) => d?.structures?.[name]?.enabled !== false && d?.structures?.[name] && !isOrphanOverride(data, [...owner, "devices", i], name))?.structures[name] : undefined;
   if (!base && !own && !template && !deviceExample) return null;
   // A template offers choices; it does not select them automatically.
   const values = { ...(base?.values ?? {}) };
@@ -113,7 +113,7 @@ export function referenceStructure(data: Data, owner: Path, name: string): Value
       for (const [key, value] of Object.entries(own.values ?? {}))
         if (!locked.includes(Number(key)) && !own.excluded?.includes(Number(key))) values[key] = value;
   }
-  return { ...base, ...own, kind: base?.kind ?? own?.kind ?? "enum", values, locked };
+  return { ...base, ...own, kind: base ? base.kind ?? "enum" : own?.kind ?? "enum", values, locked };
 }
 
 /** Bind only real definitions; a CANopen preset must first be added in the structures tab. */
@@ -201,7 +201,7 @@ export function planStructureRemoval(data: Data, owner: Path, name: string): Str
     else if (local) definitionOps.push({ op: "remove", path: p });
   }
   const canConvert = references.every(r => r.structure !== null && (r.structure.kind !== "bitmask" ||
-    (r.kind !== "sdo" && Object.keys(r.structure.values ?? {}).every(key => maskBit(key) !== null))));
+    Object.keys(r.structure.values ?? {}).every(key => maskBit(key) !== null)));
   return { references, definitionOps, nodeCount, canConvert };
 }
 
