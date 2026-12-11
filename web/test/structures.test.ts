@@ -72,7 +72,9 @@ describe("delete shared definitions", () => {
     const original = example(), next = run(original, device(0), "mode", "independent");
     expect(bindingStructureNames(next, device(0))).not.toContain("mode");
     expect(next.buses[0].devices[0].structures.mode).toEqual({ kind: "enum", enabled: false, values: {} });
-    expect(next.buses[0].devices[1]).toEqual(original.buses[0].devices[1]);
+    const originalSibling = original.buses[0].devices?.[1];
+    expect(originalSibling).toBeDefined();
+    expect(next.buses[0].devices[1]).toEqual(originalSibling);
     expect(next.buses[0].structures).toEqual(original.buses[0].structures);
   });
   it("converts bit masks to flags, including descriptions and node exclusions", () => {
