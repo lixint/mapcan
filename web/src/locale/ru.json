@@ -668,5 +668,9 @@
   "The document changed before the pending edits could be applied.": "Документ изменился до применения ожидающих правок.",
   "The editor is busy. Please retry the operation.": "Редактор занят. Повторите операцию.",
   "Pending edits could not be applied: {error}": "Не удалось применить ожидающие правки: {error}",
-  "Applying edits…": "Применение правок…"
+  "Applying edits…": "Применение правок…",
+  "Locked": "Заблокировано",
+  "Implicit receiver": "Неявный получатель",
+  "Select all receivers": "Выбрать всех получателей",
+  "No free bits left in the field": "В поле нет свободных битов"
 }

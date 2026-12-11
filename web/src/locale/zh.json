@@ -668,5 +668,9 @@
   "The document changed before the pending edits could be applied.": "文档已发生变化，待提交的修改无法应用。",
   "The editor is busy. Please retry the operation.": "编辑器正忙，请稍后重试该操作。",
   "Pending edits could not be applied: {error}": "待提交的修改未能应用：{error}",
-  "Applying edits…": "正在提交修改…"
+  "Applying edits…": "正在提交修改…",
+  "Locked": "已锁定",
+  "Implicit receiver": "隐式接收节点",
+  "Select all receivers": "全选接收节点",
+  "No free bits left in the field": "位域中没有空闲位"
 }

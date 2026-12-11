@@ -2,9 +2,9 @@
 import Icon from "./Icon.vue";
 // Table of enum values: value, name, description. Writes values[key] with set/rename_key operations.
 import { computed } from "vue";
-import { actions, toast } from "../store";
+import { editorViewData, queueEditorOps, structureEditBlocked, toast } from "../store";
 import { parseInteger } from "@mapcan/forms";
-import { nextFreeKey, startsWith, txt } from "../model";
+import { getAt, nextFreeKey, startsWith, txt } from "../model";
 import type { Diagnostic, Op, Path } from "../types";
 import { t } from "../i18n";
 
@@ -16,6 +16,9 @@ const props = defineProps<{
   diags: Diagnostic[];
   title?: string;
 }>();
+
+const blocked = computed(() => !!props.readonly || structureEditBlocked.value);
+const latest = () => getAt(editorViewData.value, [...props.path, "values"]) as Record<string, unknown> | undefined;
 
 interface Row {
   key: string;
@@ -45,7 +48,7 @@ function rowDiags(r: Row) {
 }
 
 function apply(ops: Op[]) {
-  void actions.apply(ops);
+  if (!blocked.value) void queueEditorOps(ops);
 }
 
 function setValue(r: Row, e: Event) {
@@ -57,7 +60,9 @@ function setValue(r: Row, e: Event) {
     return;
   }
   if (n === r.num) return;
-  if (rows.value.some((x) => x.num === n)) {
+  const values = latest() ?? {};
+  if (!Object.hasOwn(values, r.key)) return;
+  if (Object.keys(values).some(key => Number(key) === n)) {
     toast(t("Value {n} is already in the table", { n }));
     (e.target as HTMLInputElement).value = fmt(r.num);
     return;
@@ -67,10 +72,15 @@ function setValue(r: Row, e: Event) {
 
 function setEntry(r: Row, field: "name" | "description", e: Event) {
   const v = (e.target as HTMLInputElement).value.trim();
-  const name = field === "name" ? v : r.name;
-  const description = field === "description" ? v : r.description;
-  if (name === r.name && description === r.description) return;
-  const old = r.raw && typeof r.raw === "object" ? { ...(r.raw as Record<string, unknown>) } : {};
+  const values = latest() ?? {};
+  if (!Object.hasOwn(values, r.key)) return;
+  const raw = values[r.key];
+  const old = raw && typeof raw === "object" ? { ...(raw as Record<string, unknown>) } : {};
+  const previousName = String(typeof raw === "object" && raw !== null ? old.name ?? "" : raw ?? "");
+  const previousDescription = txt(old.description);
+  const name = field === "name" ? v : previousName;
+  const description = field === "description" ? v : previousDescription;
+  if (name === previousName && description === previousDescription) return;
   let value: unknown;
   if (description || (old.description && typeof old.description === "object")) {
     const desc = old.description && typeof old.description === "object"
@@ -84,13 +94,16 @@ function setEntry(r: Row, field: "name" | "description", e: Event) {
 }
 
 function add() {
-  const k = nextFreeKey(props.values);
-  if (!props.values) apply([{ op: "set", path: [...props.path, "values"], value: { [k]: `VALUE_${k}` } }]);
+  const values = latest();
+  const k = nextFreeKey(values);
+  if (!values) apply([{ op: "set", path: [...props.path, "values"], value: { [k]: `VALUE_${k}` } }]);
   else apply([{ op: "set", path: [...props.path, "values", String(k)], value: `VALUE_${k}` }]);
 }
 
 function remove(r: Row) {
-  if (rows.value.length === 1) apply([{ op: "remove", path: [...props.path, "values"] }]);
+  const values = latest() ?? {};
+  if (!Object.hasOwn(values, r.key)) return;
+  if (Object.keys(values).length === 1) apply([{ op: "remove", path: [...props.path, "values"] }]);
   else apply([{ op: "remove", path: [...props.path, "values", r.key] }]);
 }
 </script>
@@ -101,20 +114,20 @@ function remove(r: Row) {
       <h4>{{ title ?? t("Values") }}</h4>
       <span class="header-actions">
         <slot name="actions" />
-        <button v-if="!readonly" class="small" @click="add">{{ t("+ Value") }}</button>
+        <button v-if="!readonly" class="small" :disabled="blocked" @click="add">{{ t("+ Value") }}</button>
       </span>
     </header>
     <table v-if="rows.length">
       <thead><tr><th class="num">{{ t("Value") }}</th><th>{{ t("Name") }}</th><th>{{ t("Description") }}</th><th v-if="!readonly"></th></tr></thead>
       <tbody>
         <tr v-for="r in rows" :key="r.key" :class="rowDiags(r)[0]?.level">
-          <td class="num"><input class="mono" :value="fmt(r.num)" :readonly="readonly" @change="setValue(r, $event)" /></td>
+          <td class="num"><input class="mono" :value="fmt(r.num)" :readonly="blocked" @change="setValue(r, $event)" /></td>
           <td>
-            <input class="mono" :value="r.name" :readonly="readonly" @change="setEntry(r, 'name', $event)" />
+            <input class="mono" :value="r.name" :readonly="blocked" @change="setEntry(r, 'name', $event)" />
             <div v-for="d in rowDiags(r)" :key="d.message" class="field-msg" :class="d.level">{{ d.message }}</div>
           </td>
-          <td><input :value="r.description" :readonly="readonly" @change="setEntry(r, 'description', $event)" /></td>
-          <td v-if="!readonly" class="act"><button class="icon" :title="t('Delete')" @click="remove(r)"><Icon name="close" /></button></td>
+          <td><input :value="r.description" :readonly="blocked" @change="setEntry(r, 'description', $event)" /></td>
+          <td v-if="!readonly" class="act"><button class="icon" :disabled="blocked" :title="t('Delete')" @click="remove(r)"><Icon name="close" /></button></td>
         </tr>
       </tbody>
     </table>
