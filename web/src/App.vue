@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from "vue";
-import { actions, store } from "./store";
+import { actions, hasQueuedEdits, store } from "./store";
 import ConfirmDialog from "./components/ConfirmDialog.vue";
 import DiagnosticsPanel from "./components/DiagnosticsPanel.vue";
 import DiffDialog from "./components/DiffDialog.vue";
@@ -57,8 +57,8 @@ function keepMine() {
 
     <div v-if="store.meta?.documents?.length" class="document-tabs" role="tablist">
       <div v-for="doc in store.meta.documents" :key="doc.path" class="document-tab" :class="{active:store.state?.path===doc.path}">
-        <button role="tab" :aria-selected="store.state?.path===doc.path" :title="doc.path" :disabled="store.busy" @click="store.state?.path!==doc.path && actions.openFile(doc.path)">{{ doc.name }}<span v-if="doc.dirty"> *</span></button>
-        <button v-if="store.state?.path===doc.path" class="document-close" :disabled="store.busy" :title="t('Close map')" @click="actions.closeFile()">×</button>
+        <button role="tab" :aria-selected="store.state?.path===doc.path" :title="doc.path" :disabled="store.editBarrier || (store.busy && !store.queueSending)" @click="store.state?.path!==doc.path && actions.openFile(doc.path)">{{ doc.name }}<span v-if="doc.dirty || (store.state?.path === doc.path && hasQueuedEdits)"> *</span></button>
+        <button v-if="store.state?.path===doc.path" class="document-close" :disabled="store.editBarrier || (store.busy && !store.queueSending)" :title="t('Close map')" @click="actions.closeFile()">×</button>
       </div>
       <button :disabled="store.busy" :title="t('Open…')" @click="store.dialog='open'">+</button>
     </div>

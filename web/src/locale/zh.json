@@ -664,5 +664,9 @@
   "Add receive frames": "添加接收报文",
   "Select frames on this bus. Existing senders and receivers are kept.": "选择本总线的报文，保留已有发送和接收节点。",
   "{n} receive relationship(s) added.": "已添加 {n} 个接收关联。",
-  "Import creates a separate YAML next to the source file. If its name exists, a numbered name is used.": "导入将在源文件旁生成独立 YAML，若同名文件已存在则自动添加序号。"
+  "Import creates a separate YAML next to the source file. If its name exists, a numbered name is used.": "导入将在源文件旁生成独立 YAML，若同名文件已存在则自动添加序号。",
+  "The document changed before the pending edits could be applied.": "文档已发生变化，待提交的修改无法应用。",
+  "The editor is busy. Please retry the operation.": "编辑器正忙，请稍后重试该操作。",
+  "Pending edits could not be applied: {error}": "待提交的修改未能应用：{error}",
+  "Applying edits…": "正在提交修改…"
 }

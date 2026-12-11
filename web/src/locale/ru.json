@@ -664,5 +664,9 @@
   "Add receive frames": "Добавить принимаемые кадры",
   "Select frames on this bus. Existing senders and receivers are kept.": "Выберите кадры этой шины. Существующие отправители и получатели сохраняются.",
   "{n} receive relationship(s) added.": "Добавлено связей приёма: {n}.",
-  "Import creates a separate YAML next to the source file. If its name exists, a numbered name is used.": "Импорт создаёт отдельный YAML рядом с исходным файлом. При совпадении имён добавляется номер."
+  "Import creates a separate YAML next to the source file. If its name exists, a numbered name is used.": "Импорт создаёт отдельный YAML рядом с исходным файлом. При совпадении имён добавляется номер.",
+  "The document changed before the pending edits could be applied.": "Документ изменился до применения ожидающих правок.",
+  "The editor is busy. Please retry the operation.": "Редактор занят. Повторите операцию.",
+  "Pending edits could not be applied: {error}": "Не удалось применить ожидающие правки: {error}",
+  "Applying edits…": "Применение правок…"
 }

@@ -57,6 +57,7 @@ EXPORT_FORMATS = {
 
 class OpsBody(BaseModel):
     ops: list[dict[str, Any]]
+    expected_version: int | None = None
 
 
 class DeviceFileBody(BaseModel):
@@ -933,7 +934,10 @@ def create_app(session: EditorSession | None = None, poll_interval: float = 1.0,
     @app.post("/api/ops")
     async def post_ops(request: Request, body: OpsBody) -> dict:
         async with lock:
-            require_active(request).apply(body.ops)
+            session = require_active(request)
+            if body.expected_version is not None and session.version != body.expected_version:
+                raise AppError(409, "stale-version", "The document changed before the pending edits could be applied.")
+            session.apply(body.ops)
             return await changed()
 
     @app.post("/api/device_file")

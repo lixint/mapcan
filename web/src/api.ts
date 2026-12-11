@@ -58,7 +58,7 @@ export const api = {
   saveAs: (path: string, overwrite = false) => call<SessionResult>("POST", "/api/file/save_as", { path, overwrite }),
   close: (force = false) => call<SessionResult>("POST", "/api/file/close", { force }),
   state: () => call<State>("GET", "/api/state"),
-  ops: (ops: Op[]) => call<State>("POST", "/api/ops", { ops }),
+  ops: (ops: Op[], expectedVersion?: number) => call<State>("POST", "/api/ops", { ops, expected_version: expectedVersion }),
   deviceFile: (bus: Path, device: Record<string, unknown>, file: string) =>
     call<State>("POST", "/api/device_file", { bus, device, file }),
   // file: the text of an included file (relative to the map); null: of the map

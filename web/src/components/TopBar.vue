@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { api } from "../api";
-import { actions, exportLang, lang, previousEditorView, store, updatePopover, yamlLocal } from "../store";
+import { actions, exportLang, hasQueuedEdits, hasUnsavedEdits, lang, previousEditorView, store, updatePopover, yamlLocal } from "../store";
 import { docLanguages, N_, t, uiLanguage, type InterfaceLanguage } from "../i18n";
 import { DOCS_URL, issueUrl, releaseUrl } from "../links";
 import { shortDir } from "../paths";
@@ -34,7 +34,7 @@ function setTheme(v: string) {
 applyTheme();
 function changeInterfaceLanguage(code: InterfaceLanguage) {
   if (code === uiLanguage) return;
-  if ((store.state?.dirty || yamlLocal.value) && !window.confirm(t("You have unsaved changes"))) return;
+  if ((hasUnsavedEdits.value || yamlLocal.value) && !window.confirm(t("You have unsaved changes"))) return;
   try { localStorage.setItem("mapcan-ui-language", code); } catch { /* storage unavailable */ }
   const url = new URL(window.location.href);
   url.searchParams.set("ui_lang", code);
@@ -66,7 +66,7 @@ function downloadUrl(it: ExportItem) {
 
 // ---- git
 const git = computed(() => store.git);
-const unsaved = computed(() => !!store.state?.dirty);
+const unsaved = computed(() => hasUnsavedEdits.value);
 const FILE_STATE: Record<string, string> = {
   clean: N_("file is committed"), modified: N_("uncommitted changes"), untracked: N_("file is not tracked by git"),
   ignored: N_("file is excluded by .gitignore"),
@@ -105,7 +105,7 @@ const updPhase = computed<UpdatePhase>(() => {
   if (!u.can_apply) return u.kind === "command" ? "command" : "manual";
   return u.state === "idle" ? "offer" : u.state;
 });
-const updUnsaved = computed(() => !!store.state?.dirty || yamlLocal.value);
+const updUnsaved = computed(() => hasUnsavedEdits.value || yamlLocal.value);
 const updPct = computed(() => Math.round((upd.value?.progress ?? 0) * 100));
 const updMb = (bytes: number | null | undefined) => Math.round((bytes ?? 0) / (1024 * 1024));
 const updLabel = computed(() => {
@@ -210,7 +210,7 @@ onBeforeUnmount(() => {
           </button>
         </template>
         <div class="dd-sep" />
-        <button class="dd-icon" :disabled="!hasMap || !store.state?.dirty || store.state?.readonly" @click="actions.save()"><Icon name="save" />{{ t("Save") }}<kbd>Ctrl+S</kbd></button>
+        <button class="dd-icon" :disabled="!hasMap || !hasUnsavedEdits || store.state?.readonly" @click="actions.save()"><Icon name="save" />{{ t("Save") }}<kbd>Ctrl+S</kbd></button>
         <button class="dd-icon" :disabled="!hasMap || store.meta?.readonly" @click="store.dialog = 'saveas'"><Icon name="saveas" />{{ t("Save as…") }}<kbd>Ctrl+Shift+S</kbd></button>
         <button class="dd-icon" :disabled="!hasMap" @click="actions.closeFile()"><Icon name="close" />{{ t("Close map") }}</button>
       </div>
@@ -223,7 +223,7 @@ onBeforeUnmount(() => {
       </button>
       <span class="vsep opt-hist" />
       <span class="ibgroup opt-hist">
-        <button class="ib" :title="t('Undo (Ctrl+Z)')" :aria-label="t('Undo (Ctrl+Z)')" :disabled="!store.state?.can_undo || store.busy"
+        <button class="ib" :title="t('Undo (Ctrl+Z)')" :aria-label="t('Undo (Ctrl+Z)')" :disabled="(!store.state?.can_undo && !hasQueuedEdits) || store.editBarrier || (store.busy && !store.queueSending)"
                 @click="actions.undo"><Icon name="undo" /></button>
         <button class="ib" :title="t('Redo (Ctrl+Y)')" :aria-label="t('Redo (Ctrl+Y)')" :disabled="!store.state?.can_redo || store.busy"
                 @click="actions.redo"><Icon name="redo" /></button>
@@ -238,7 +238,8 @@ onBeforeUnmount(() => {
         <Icon name="file" class="fileic" />
         <span class="mono nm" :title="store.state?.path">{{ store.state?.file }}</span>
         <span v-if="store.state?.readonly" class="state"><Icon name="eye" class="tiny" /> {{ t("view only") }}</span>
-        <span v-else-if="store.state?.dirty" class="state unsaved" :title="t('You have unsaved changes')">{{ t("Not saved") }}</span>
+        <span v-else-if="hasQueuedEdits" class="state unsaved" role="status">{{ t("Applying edits…") }}</span>
+        <span v-else-if="hasUnsavedEdits" class="state unsaved" :title="t('You have unsaved changes')">{{ t("Not saved") }}</span>
       <span v-if="!store.online" class="tag warn" :title="t('Can\'t reach the mapcan server')">{{ t("offline") }}</span>
 
         <span class="vsep" />
@@ -345,11 +346,11 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Save with a second action: save as, close -->
-      <span class="split" :class="{ clean: !store.state?.dirty }">
+      <span class="split" :class="{ clean: !hasUnsavedEdits }">
         <button class="primary save"
                 :title="store.state?.dirty_files?.length
                   ? t('Save (Ctrl+S): also {files}', { files: store.state.dirty_files.join(', ') }) : t('Save (Ctrl+S)')"
-                :disabled="!store.state?.dirty || store.state?.readonly || store.busy"
+                :disabled="!hasUnsavedEdits || store.state?.readonly || store.editBarrier || (store.busy && !store.queueSending)"
                 @click="actions.save()"><Icon name="save" /><span class="save-label">{{ t("Save") }}</span></button>
         <span class="menu">
           <button class="primary dd" :title="t('Save as…')" :aria-label="t('More saving options')" aria-haspopup="menu" @click.stop="toggle('save')">
@@ -483,11 +484,11 @@ onBeforeUnmount(() => {
         <div class="dd-title">{{ t("Language") }} / Language</div>
         <button v-for="item in ([['zh', '简体中文'], ['en', 'English'], ['ru', 'Русский']] as const)"
                 :key="item[0]" class="dd-icon radio" :class="{ on: uiLanguage === item[0] }"
-                :disabled="!!store.state?.dirty || !!yamlLocal" @click.stop="changeInterfaceLanguage(item[0])">
+                :disabled="hasUnsavedEdits || !!yamlLocal" @click.stop="changeInterfaceLanguage(item[0])">
           {{ item[1] }}
         </button>
         <div class="dd-sep" />
-        <button class="dd-icon" :disabled="!store.state?.can_undo || store.busy" @click="actions.undo"><Icon name="undo" />{{ t("Undo (Ctrl+Z)") }}</button>
+        <button class="dd-icon" :disabled="(!store.state?.can_undo && !hasQueuedEdits) || store.editBarrier || (store.busy && !store.queueSending)" @click="actions.undo"><Icon name="undo" />{{ t("Undo (Ctrl+Z)") }}</button>
         <button class="dd-icon" :disabled="!store.state?.can_redo || store.busy" @click="actions.redo"><Icon name="redo" />{{ t("Redo (Ctrl+Y)") }}</button>
         <button class="dd-icon" :disabled="store.busy" @click="actions.reload()"><Icon name="refresh" />{{ t("Refresh: reload the file from disk") }}</button>
         <div class="dd-sep" />
