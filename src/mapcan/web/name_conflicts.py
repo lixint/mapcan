@@ -104,9 +104,12 @@ def name_conflict_details(cmap, data, src, relative):
                         if pos not in src.positions:
                             value_index = -2 if pos[-1] == "name" else -1
                             pos = tuple(path[-1] if i == len(pos) + value_index else part for i, part in enumerate(pos))
-                        line, _col = src.locate(pos)
+                        line, _col = src.positions.get(pos) or src.locate(pos)
+                        # Large integer keys must survive JSON/JS without rounding. A decimal
+                        # string is accepted by the YAML editor's key resolver.
+                        edit_path = [str(p) if isinstance(p, int) and abs(p) > 2**53 - 1 else p for p in source_path]
                         sources[source_path] = {
-                            "id": str(len(sources)), "name": name, "node": list(source_path),
+                            "id": str(len(sources)), "name": name, "node": edit_path,
                             "label": _source_label(data, source_path), "value": str(path[-1]),
                             "file": relative(file) if file and file != src.file else None, "line": line,
                         }
@@ -118,6 +121,14 @@ def name_conflict_details(cmap, data, src, relative):
         # Unifying two different spellings within one effective table would create a duplicate enum name.
         duplicate = any(len({v for v, _ in entries}) > 1 and len({n for _, n in entries}) > 1
                         for entries in consumers.values())
+        # Also protect the written table if per-node exclusions hide the collision
+        # from every currently resolved consumer.
+        tables = {}
+        for path, source in sources.items():
+            table = path[:-2] if path[-1] == "name" else path[:-1]
+            tables.setdefault(table, set()).add((source["value"], source["name"]))
+        duplicate = duplicate or any(len({v for v, _ in entries}) > 1 and len({n for _, n in entries}) > 1
+                                     for entries in tables.values())
         groups.append({"key": key, "preferred": next(iter(names)), "variants": variants,
                        "sources": list(sources.values()), "unresolved": missing, "duplicate": duplicate})
     return groups

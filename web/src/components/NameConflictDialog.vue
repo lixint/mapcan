@@ -16,10 +16,11 @@ const busy = ref(false);
 const ops = computed(() => unifyNameOps(props.group, target.value));
 const current = () => store.state?.session_id === session && store.state?.version === version;
 const blocked = computed(() => busy.value || !current() || store.busy || store.editBarrier || hasQueuedEdits.value || yamlLocal.value);
-const sourceOf = (o: NameConflictOccurrence) => props.group.sources.find(s => s.id === o.source_id);
+const sourcesById = computed(() => new Map(props.group.sources.map(s => [s.id, s])));
+const sourceOf = (o: NameConflictOccurrence) => o.source_id === null ? undefined : sourcesById.value.get(o.source_id);
 
-async function locateSource(s: NameConflictSource) {
-  if (blocked.value || !current()) return;
+async function locateSource(s: NameConflictSource | undefined) {
+  if (!s || blocked.value || !current()) return;
   if (await actions.openYaml(s.file, s.line)) emit("close");
 }
 function locateUse(o: NameConflictOccurrence) {
@@ -75,7 +76,7 @@ async function unify() {
         <thead><tr><th>{{ t("Value") }}</th><th>{{ t("Signal or flag location") }}</th><th>{{ t("Definition location") }}</th><th></th></tr></thead>
         <tbody><tr v-for="o in v.occurrences" :key="JSON.stringify(o.node)">
           <td class="mono">{{ o.value }}</td><td>{{ o.label }}</td>
-          <td><button v-if="sourceOf(o)" class="small" :disabled="blocked" @click="locateSource(sourceOf(o)!)">{{ sourceOf(o)?.label }}</button><span v-else class="muted">—</span></td>
+          <td><button v-if="sourceOf(o)" class="small" :disabled="blocked" @click="locateSource(sourceOf(o))">{{ sourceOf(o)?.label }}</button><span v-else class="muted">—</span></td>
           <td><button class="small" :disabled="blocked" @click="locateUse(o)">{{ t("Locate use") }}</button></td>
         </tr></tbody>
       </table>

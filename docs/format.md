@@ -865,6 +865,8 @@ turned off with `--disable CODE` or `lint.disable`.
 | `duplicate-enum-name` | warning | Same name for different enum values |
 | `duplicate-short` | warning | Duplicate device short label on the bus |
 
+For `name-inconsistent`, the web editor offers **Conflict details**. It lists each effective spelling, signal/flag use and its original YAML definition (including shared structures and included value tables). Choose an existing valid spelling and **Unify names** to rename only the written names, once per source, in one undoable transaction. The rule and numeric values are unchanged. Automatic unification is blocked when a source cannot be identified or the rename would create duplicate names in an enum table.
+
 ### Bus and addressing
 
 | Code | Severity | What is checked |
